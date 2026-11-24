@@ -45,6 +45,7 @@ include = [
     "wattleflow.concrete*",
     "wattleflow.connections*",
     "wattleflow.constants*",
+    "wattleflow.converters*",
     "wattleflow.decorators*",
     "wattleflow.drivers*",
     "wattleflow.enums*",

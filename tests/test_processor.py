@@ -6,6 +6,7 @@
 # Run from `workflow/`:
 #   PYTHONPATH=src:../core/src python -m unittest tests.test_processor -v
 import logging
+import re
 import unittest
 from unittest.mock import MagicMock
 
@@ -16,6 +17,7 @@ from wattleflow.concrete.fault_tolerance import (
     CircuitOpenError,
     CircuitStateMachine,
 )
+from wattleflow.concrete.memento_store import MementoStoreException, MemoryMementoStore
 from wattleflow.concrete.processor import GenericProcessor, ProcessorState
 from wattleflow.core import IPipeline
 from wattleflow.core.behavioural import ICommand
@@ -45,6 +47,44 @@ class BrokenGenerator(Processor):
 
     def create_generator(self):
         raise RuntimeError("source down")
+
+
+class SourceFailsAfterOne(Processor):
+    __slots__ = ()
+    failure = None
+
+    def create_generator(self):
+        yield 0
+        raise type(self).failure
+
+
+class GeneratorRefuses(Processor):
+    __slots__ = ()
+    failure = None
+
+    def create_generator(self):
+        raise type(self).failure
+
+
+class UnreadableStore(MemoryMementoStore):
+    __slots__ = ()
+
+    def read(self, key):
+        raise MementoStoreException(None, "corrupt")
+
+
+def start_steps(logged):
+    """The `Start` span records (Started, Completed, Failed) of one run, as their messages."""
+    return [
+        r.getMessage()
+        for r in logged.records
+        if r.levelno == logging.DEBUG and r.getMessage().startswith("Start [")
+    ]
+
+
+def failed_fields(steps):
+    """Fields of every `Start` `Failed` record, as dicts."""
+    return [dict(re.findall(r"'(\w+)=([^']*)'", m)) for m in steps if "'step=Failed'" in m]
 
 
 def build(cls=Processor, fail_on=None, flush_result=True, **kwargs):
@@ -233,6 +273,126 @@ class FailureTest(unittest.TestCase):
         with self.assertRaises(ProcessorException):
             processor.start()
         self.assertIs(processor._fsm.state, ProcessorState.FAILED)
+
+
+class FailureRecordTest(unittest.TestCase):
+    """UC06 step 4, A1, A2, A7; k.14, k.17, k.18, k.20."""
+
+    def path(self, name):
+        """Build the processor for one path; return it and the exception `start()` must raise."""
+        if name == "success":
+            return build()[0], None
+        if name == "pipeline":
+            return build(fail_on=0)[0], PipelineException
+        if name == "outside the document":
+            processor, blackboard, *_ = build(flush_per_cycle=False)
+            blackboard.flush.side_effect = RuntimeError("repository down")
+            return processor, ProcessorException
+        if name == "source in the pass":
+            SourceFailsAfterOne.failure = RuntimeError("source down")
+            return build(SourceFailsAfterOne)[0], ProcessorException
+        if name == "pipeline exception from the source":
+            SourceFailsAfterOne.failure = PipelineException(caller=None, error="source")
+            return build(SourceFailsAfterOne)[0], PipelineException
+        if name == "pipeline exception from the final flush":
+            processor, blackboard, *_ = build(flush_per_cycle=False)
+            blackboard.flush.side_effect = PipelineException(caller=None, error="flush")
+            return processor, PipelineException
+        if name == "processor exception in the pass":
+            GeneratorRefuses.failure = ProcessorException(caller=None, error="refused")
+            return build(GeneratorRefuses)[0], ProcessorException
+        if name == "resume":
+            return build(memento_store=UnreadableStore())[0], ProcessorException
+        if name == "start from completed":
+            processor = build()[0]
+            processor.start()
+            return processor, ProcessorException
+        raise AssertionError(name)
+
+    PATHS = (
+        "success",
+        "pipeline",
+        "outside the document",
+        "pipeline exception from the source",
+        "pipeline exception from the final flush",
+        "processor exception in the pass",
+        "resume",
+    )
+
+    def run_path(self, name):
+        processor, expected = self.path(name)
+        error = None
+        with self.assertLogs(level=logging.DEBUG) as logged:
+            try:
+                processor.start()
+            except Exception as caught:
+                error = caught
+        if expected is None:
+            self.assertIsNone(error)
+        else:
+            self.assertIsInstance(error, expected)
+        return processor, error, start_steps(logged)
+
+    def test_every_start_is_closed_once(self):  # k.14
+        for name in self.PATHS:
+            with self.subTest(path=name):
+                _, error, steps = self.run_path(name)
+                started = sum("'step=Started'" in m for m in steps)
+                closed = sum("'step=Completed'" in m or "'step=Failed'" in m for m in steps)
+                self.assertEqual(started, 1)
+                self.assertEqual(closed, 1)
+
+    def test_every_failure_record_has_cycles_and_a_kind(self):  # k.18
+        for name in self.PATHS[1:]:
+            with self.subTest(path=name):
+                processor, error, steps = self.run_path(name)
+                (fields,) = failed_fields(steps)
+                self.assertEqual(fields.get("cycles"), str(processor.cycle))
+                self.assertRegex(fields.get("error", ""), r"^[A-Za-z_]\w*$")
+
+    def test_a_pipeline_failure_on_the_first_item_records_its_kind_and_no_cycles(self):  # k.18
+        _, _, steps = self.run_path("pipeline")
+        self.assertEqual(failed_fields(steps), [{"step": "Failed", "cycles": "0", "error": "RuntimeError"}])
+
+    def test_a_pipeline_exception_outside_the_document_leaves_as_the_same_instance(self):  # k.17
+        for name in ("pipeline exception from the source", "pipeline exception from the final flush"):
+            with self.subTest(path=name):
+                processor, expected = self.path(name)
+                raised = (
+                    SourceFailsAfterOne.failure
+                    if "source" in name
+                    else processor.blackboard.flush.side_effect
+                )
+                with self.assertLogs(level=logging.DEBUG) as logged:
+                    with self.assertRaises(PipelineException) as caught:
+                        processor.start()
+                self.assertIs(caught.exception, raised)
+                self.assertIs(processor._fsm.state, ProcessorState.FAILED)
+                (fields,) = failed_fields(start_steps(logged))
+                self.assertEqual(fields["error"], "PipelineException")
+                self.assertEqual(fields["cycles"], str(processor.cycle))
+
+    def test_a_wrapped_foreign_error_is_neither_cause_nor_context(self):  # k.20
+        for name in (
+            "pipeline",
+            "source in the pass",
+            "outside the document",
+            "start from completed",
+            "resume",
+        ):
+            with self.subTest(path=name):
+                processor, expected = self.path(name)
+                with self.assertRaises(expected) as caught:
+                    processor.start()
+                self.assertIsNone(caught.exception.__cause__)
+                self.assertIsNone(caught.exception.__context__)
+
+
+class ConstructorRecordTest(unittest.TestCase):
+    def test_no_keyword_value_reaches_a_record(self):  # UC12 k.6; NFRQ-SCR-06 c.1
+        with self.assertLogs(level=logging.DEBUG) as logged:
+            build(secret_option="CANARYPW123")
+        self.assertNotIn("CANARYPW123", "\n".join(logged.output))
 
 
 class DestructorTest(unittest.TestCase):

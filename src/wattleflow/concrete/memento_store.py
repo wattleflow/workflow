@@ -75,6 +75,15 @@ class MementoStore(Wattleflow, IStrategy, ABC):
             )
         return memento
 
+    def _snapshot(self, key: str, payload: dict[str, Any]) -> GenericMemento:
+        """The stored payload as a snapshot; a payload that cannot become one is corrupt (BR-09, BR-10)."""
+        failure: str | None = None
+        try:
+            return GenericMemento(**payload)
+        except Exception as error:
+            failure = type(error).__name__
+        raise MementoStoreException(self, f"Memento {key!r} is corrupt: {failure}")
+
     @classmethod
     def _plain(cls, value: Any) -> Any:
         if isinstance(value, Enum):
@@ -116,21 +125,53 @@ class MemoryMementoStore(MementoStore):
         self._guard = threading.Lock()
 
     def write(self, key: str, memento: GenericMemento) -> None:
+        self.debug(msg=Event.Write, step=Event.Started, key=key)
+        try:
+            self._write(key, memento)
+        except Exception as error:
+            self.debug(msg=Event.Write, step=Event.Failed, key=key, error=type(error).__name__)
+            raise
+
+    def read(self, key: str) -> GenericMemento | None:
+        self.debug(msg=Event.Read, step=Event.Started, key=key)
+        try:
+            memento = self._read(key)
+        except Exception as error:
+            self.debug(msg=Event.Read, step=Event.Failed, key=key, error=type(error).__name__)
+            raise
+        return memento
+
+    def clear(self, key: str) -> None:
+        self.debug(msg=Event.Clear, step=Event.Started, key=key)
+        try:
+            self._clear(key)
+        except Exception as error:
+            self.debug(msg=Event.Clear, step=Event.Failed, key=key, error=type(error).__name__)
+            raise
+
+    def _write(self, key: str, memento: GenericMemento) -> None:
         key = self._check_key(key)
         payload = self._plain(self._check_memento(memento).to_dict())
         with self._guard:
             self._snapshots[key] = payload
+        self.debug(msg=Event.Write, step=Event.Completed, key=key)
 
-    def read(self, key: str) -> GenericMemento | None:
+    def _read(self, key: str) -> GenericMemento | None:
         key = self._check_key(key)
         with self._guard:
             payload = self._snapshots.get(key)
-        return None if payload is None else GenericMemento(**payload)
+        if payload is None:
+            self.debug(msg=Event.Read, step=Event.Completed, key=key, found=False)
+            return None
+        memento = self._snapshot(key, payload)
+        self.debug(msg=Event.Read, step=Event.Completed, key=key)
+        return memento
 
-    def clear(self, key: str) -> None:
+    def _clear(self, key: str) -> None:
         key = self._check_key(key)
         with self._guard:
             self._snapshots.pop(key, None)
+        self.debug(msg=Event.Clear, step=Event.Completed, key=key)
 
 
 class FileMementoStore(MementoStore):
@@ -157,12 +198,40 @@ class FileMementoStore(MementoStore):
         return self._path / f"{self._check_key(key)}.json"
 
     def write(self, key: str, memento: GenericMemento) -> None:
+        self.debug(msg=Event.Write, step=Event.Started, key=key)
+        try:
+            self._write(key, memento)
+        except Exception as error:
+            self.debug(msg=Event.Write, step=Event.Failed, key=key, error=type(error).__name__)
+            raise
+
+    def read(self, key: str) -> GenericMemento | None:
+        self.debug(msg=Event.Read, step=Event.Started, key=key)
+        try:
+            memento = self._read(key)
+        except Exception as error:
+            self.debug(msg=Event.Read, step=Event.Failed, key=key, error=type(error).__name__)
+            raise
+        return memento
+
+    def clear(self, key: str) -> None:
+        self.debug(msg=Event.Clear, step=Event.Started, key=key)
+        try:
+            self._clear(key)
+        except Exception as error:
+            self.debug(msg=Event.Clear, step=Event.Failed, key=key, error=type(error).__name__)
+            raise
+
+    def _write(self, key: str, memento: GenericMemento) -> None:
         target = self._file(key)
         payload = self._check_memento(memento).to_dict()
+        failure: str | None = None
         try:
             text = json.dumps(self._plain(payload))
         except (TypeError, ValueError) as error:
-            raise MementoStoreException(self, f"Cannot store memento {key!r}: {type(error).__name__}") from None
+            failure = type(error).__name__
+        if failure is not None:
+            raise MementoStoreException(self, f"Cannot store memento {key!r}: {failure}")
         temporary: str | None = None
         try:
             self._path.mkdir(parents=True, exist_ok=True)
@@ -174,37 +243,55 @@ class FileMementoStore(MementoStore):
             os.replace(temporary, target)
             temporary = None
         except OSError as error:
-            raise MementoStoreException(self, f"Cannot write memento {key!r}: {type(error).__name__}") from None
+            failure = type(error).__name__
         finally:
             if temporary is not None:
                 Path(temporary).unlink(missing_ok=True)
+        if failure is not None:
+            raise MementoStoreException(self, f"Cannot write memento {key!r}: {failure}")
         self.debug(msg=Event.Write, step=Event.Completed, key=key, file=str(target))
 
-    def read(self, key: str) -> GenericMemento | None:
+    def _read(self, key: str) -> GenericMemento | None:
         source = self._file(key)
+        failure: str | None = None
+        corrupt: str | None = None
         try:
             text = source.read_text(encoding="utf-8")
         except FileNotFoundError:
+            self.debug(msg=Event.Read, step=Event.Completed, key=key, found=False)
             return None
+        except UnicodeDecodeError as error:
+            corrupt = type(error).__name__
         except OSError as error:
-            raise MementoStoreException(self, f"Cannot read memento {key!r}: {type(error).__name__}") from None
+            failure = type(error).__name__
+        if failure is not None:
+            raise MementoStoreException(self, f"Cannot read memento {key!r}: {failure}")
+        if corrupt is not None:
+            raise MementoStoreException(self, f"Memento {key!r} is corrupt: {corrupt}")
         try:
             payload = json.loads(text)
         except ValueError as error:
-            raise MementoStoreException(self, f"Memento {key!r} is corrupt: {type(error).__name__}") from None
+            failure = type(error).__name__
+        if failure is not None:
+            raise MementoStoreException(self, f"Memento {key!r} is corrupt: {failure}")
         if not isinstance(payload, dict):
             raise MementoStoreException(
                 self, f"Memento {key!r} is corrupt: expected an object, found {type(payload).__name__}"
             )
+        memento = self._snapshot(key, payload)
         self.debug(msg=Event.Read, step=Event.Completed, key=key, file=str(source))
-        return GenericMemento(**payload)
+        return memento
 
-    def clear(self, key: str) -> None:
+    def _clear(self, key: str) -> None:
         target = self._file(key)
+        failure: str | None = None
         try:
             target.unlink(missing_ok=True)
         except OSError as error:
-            raise MementoStoreException(self, f"Cannot clear memento {key!r}: {type(error).__name__}") from None
+            failure = type(error).__name__
+        if failure is not None:
+            raise MementoStoreException(self, f"Cannot clear memento {key!r}: {failure}")
+        self.debug(msg=Event.Clear, step=Event.Completed, key=key, file=str(target))
 
 
 # --------------------------------------------------------------------------- #

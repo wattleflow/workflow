@@ -16,6 +16,7 @@ import json
 from collections.abc import Mapping
 from functools import cache
 from importlib.resources import as_file, files
+from importlib.util import find_spec
 from pathlib import Path
 from types import MappingProxyType
 from abc import abstractmethod
@@ -256,8 +257,25 @@ class ResourceConfig(Wattleflow, IConfig):
     @classmethod
     @cache
     def _load(cls, template: str) -> Mapping[str, Any]:
-        with as_file(files(f"{cls.ROOT}.{template}") / cls.FILENAME) as path:
+        package = f"{cls.ROOT}.{template}"
+        try:
+            resource = files(package) / cls.FILENAME
+        except NotADirectoryError:
+            # Python < 3.13: a namespace package whose __path__ holds a
+            # setuptools editable placeholder ("__editable__...__path_hook__")
+            # breaks importlib.resources; fall back to the real directories.
+            resource = cls._locate(package)
+        with as_file(resource) as path:
             return MappingProxyType(dict(JSONConfig(path).find()))
+
+    @classmethod
+    def _locate(cls, package: str) -> Path:
+        spec = find_spec(package)
+        for location in dict.fromkeys(getattr(spec, "submodule_search_locations", None) or ()):
+            candidate = Path(location) / cls.FILENAME
+            if candidate.is_file():
+                return candidate
+        raise FileNotFoundError(f"{package}: {cls.FILENAME} not found")
 
     def find(self, *keys: str, default: Any = None) -> Any:
         node: Any = self.settings

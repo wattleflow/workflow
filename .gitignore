@@ -1,3 +1,4 @@
+.gitignore
 *.config
 *.yaml
 .cl*/*
@@ -33,3 +34,4 @@ src/wattleflow/core
 .envrc
 TODO.md
 src/wattleflow/converters
+requirements-new.txt

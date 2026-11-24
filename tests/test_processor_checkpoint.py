@@ -5,7 +5,9 @@
 #
 # Run from `workflow/`:
 #   PYTHONPATH=src:../core/src python -m unittest tests.test_processor_checkpoint -v
+import logging
 import tempfile
+import traceback
 import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -17,7 +19,7 @@ from wattleflow.concrete.memento_store import (
     MementoStoreException,
     MemoryMementoStore,
 )
-from wattleflow.concrete.processor import GenericProcessor
+from wattleflow.concrete.processor import GenericProcessor, ProcessorState
 from wattleflow.concrete.blackboard import GenericBlackboard
 from wattleflow.core import IPipeline
 
@@ -29,6 +31,21 @@ class Processor(GenericProcessor):
 
     def create_generator(self):
         return iter(range(ITEMS))
+
+
+class SourceRefuses(Processor):
+    __slots__ = ()
+
+    def create_generator(self):
+        raise RuntimeError("CANARYVAL")
+
+
+class SourceBreaksWhileSkipping(Processor):
+    __slots__ = ()
+
+    def create_generator(self):
+        yield 0
+        raise ValueError("CANARYVAL")
 
 
 def build(store=None, fail_on=None, key="proc", **kwargs):
@@ -43,7 +60,7 @@ def build(store=None, fail_on=None, key="proc", **kwargs):
     pipeline.process.side_effect = process
     blackboard = MagicMock(spec=GenericBlackboard)
     blackboard.flush.return_value = True
-    processor = Processor(
+    processor = kwargs.pop("cls", Processor)(
         memento_key=key, blackboard=blackboard, pipelines=[pipeline], memento_store=store, **kwargs
     )
     return processor, seen
@@ -173,6 +190,56 @@ class StoreFailureTest(unittest.TestCase):
         with patch.object(MemoryMementoStore, "clear", side_effect=MementoStoreException(None, "locked")):
             processor.start()
         self.assertEqual(seen, list(range(ITEMS)))
+
+
+class ResumeFailureTest(unittest.TestCase):
+    """UC06 A7, k.19, k.20; UC07 A2."""
+
+    def resume(self, cls):
+        store = MemoryMementoStore()
+        store.write("proc", GenericMemento(cycle=3, state=ProcessorState.FAILED))
+        processor, seen = build(store, cls=cls, level=logging.DEBUG)
+        with self.assertLogs(level=logging.DEBUG) as logged:
+            with self.assertRaises(ProcessorException) as caught:
+                processor.start()
+        self.assertEqual(seen, [])
+        return processor, caught.exception, logged.output
+
+    def test_a_foreign_error_while_resuming_is_a_processor_exception_without_its_text(self):
+        for cls, kind in ((SourceRefuses, "RuntimeError"), (SourceBreaksWhileSkipping, "ValueError")):
+            with self.subTest(source=cls.__name__):
+                processor, error, output = self.resume(cls)
+                self.assertIs(type(error), ProcessorException)
+                self.assertNotIn("CANARYVAL", str(error))
+                self.assertNotIn("CANARYVAL", "".join(traceback.format_exception(error)))
+                self.assertIsNone(error.__cause__)
+                self.assertIsNone(error.__context__)
+                self.assertIs(processor._fsm.state, ProcessorState.IDLE)
+                restore = [line for line in output if "Restore [" in line and "step=Failed" in line]
+                start = [line for line in output if "Start [" in line and "step=Failed" in line]
+                self.assertEqual(len(restore), 1)
+                self.assertIn(f"error={kind}", restore[0])
+                self.assertEqual(len(start), 1)
+                self.assertIn("error=ProcessorException", start[0])
+
+    def test_an_unreadable_checkpoint_has_no_context(self):
+        processor, _ = build(MemoryMementoStore())
+        with patch.object(MemoryMementoStore, "read", side_effect=MementoStoreException(None, "corrupt")):
+            with self.assertRaises(ProcessorException) as caught:
+                processor.start()
+        self.assertIn("Cannot read checkpoint 'proc': MementoStoreException", str(caught.exception))
+        self.assertIsNone(caught.exception.__cause__)
+        self.assertIsNone(caught.exception.__context__)
+        self.assertNotIn("corrupt", "".join(traceback.format_exception(caught.exception)))
+
+    def test_a_shorter_source_on_resume_has_no_context(self):
+        store = MemoryMementoStore()
+        store.write("proc", GenericMemento(cycle=ITEMS + 2, state=ProcessorState.FAILED))
+        processor, _ = build(store)
+        with self.assertRaises(ProcessorException) as caught:
+            processor.start()
+        self.assertEqual(caught.exception.reason, "Restore failed: dataset shorter than saved cycle")
+        self.assertIsNone(caught.exception.__context__)
 
 
 if __name__ == "__main__":

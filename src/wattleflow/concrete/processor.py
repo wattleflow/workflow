@@ -156,7 +156,6 @@ class GenericProcessor(Wattleflow, IProcessor, IOriginator, ABC):
             blackboard=blackboard,
             pipelines=pipelines,
             flush_per_cycle=flush_per_cycle,
-            kwargs=kwargs,
         )
 
         self._cycle: int = 0
@@ -216,6 +215,71 @@ class GenericProcessor(Wattleflow, IProcessor, IOriginator, ABC):
         except Exception:
             return "unavailable"
 
+
+    def _run(self) -> tuple[Exception | None, str]:
+        """Run the pass; return the failure to raise and its kind, never raise or record it."""
+        try:
+            if self._memento_store is not None and self._generator is None:
+                self._resume()
+
+            if self._generator is None:
+                self._generator = self.create_generator()
+
+            self._fsm.apply(ProcessorAction.START)
+
+            for facade in self._generator:
+                self._current = facade
+                self._flush_outcome = None
+                self._fsm.apply(ProcessorAction.NEXT_ITEM)
+
+                try:
+                    for pipeline in self._pipelines:
+                        pipeline.process(processor=self, facade=facade)
+
+                    self._cycle += 1
+                    self._fsm.apply(ProcessorAction.CYCLE_COMPLETED)
+                    if self._flush_per_cycle:
+                        outcome = self.blackboard.flush(
+                            caller=self, **self.write_context
+                        )
+                        self._flush_outcome = (
+                            outcome if isinstance(outcome, bool) else None
+                        )
+                    if (
+                        self._memento_store is not None
+                        and self._cycle % self._checkpoint_every == 0
+                    ):
+                        self._checkpoint()
+
+                    self.info(
+                        msg=Event.Processed,
+                        cycle=self._cycle,
+                        source=NameHelper.source_name(facade),
+                        document=facade,
+                    )
+                except Exception as error:
+                    kind = type(error).__name__
+                    reason = "%s.start error: Pipeline processing failed: %s" % (
+                        self.__class__.__name__,
+                        kind,
+                    )
+                    return PipelineException(caller=self, error=reason, exc=error), kind
+
+            if not self._flush_per_cycle and self._cycle > 0:
+                self.blackboard.flush(caller=self, **self.write_context)
+
+            self._fsm.apply(ProcessorAction.RECORDS_PROCESSED)
+            if self._memento_store is not None:
+                self._release()
+
+        except (PipelineException, ProcessorException) as error:
+            return error, type(error).__name__
+        except Exception as error:
+            kind = type(error).__name__
+            return ProcessorException(caller=self, error=kind, exc=error), kind
+
+        return None, ""
+
     # endregion Protected
 
     # region Property
@@ -263,6 +327,23 @@ class GenericProcessor(Wattleflow, IProcessor, IOriginator, ABC):
         skip over the saved cycles) happens here, so a caller restoring several processors can
         prepare them all and commit only when every one is ready: restoring is all or nothing.
         """
+        self.debug(msg=Event.Restore, step=Event.Started)
+        failure: ProcessorException | None = None
+        try:
+            commit = self._build_restore(memento)
+        except ProcessorException as error:
+            failure, kind = error, type(error).__name__
+        except Exception as error:
+            # A foreign error leaves only its kind: raised after the block, without __context__.
+            kind = type(error).__name__
+            failure = ProcessorException(caller=self, error=f"Cannot restore: {kind}", exc=error)
+        if failure is not None:
+            self.debug(msg=Event.Restore, step=Event.Failed, error=kind)
+            raise failure
+        self.debug(msg=Event.Restore, step=Event.Completed)
+        return commit
+
+    def _build_restore(self, memento: GenericMemento) -> Callable[[], None]:
         saved_state = memento.get_state()
         saved_cycle = memento.to_dict().get("cycle")
 
@@ -287,6 +368,7 @@ class GenericProcessor(Wattleflow, IProcessor, IOriginator, ABC):
 
         generator = self.create_generator()
         skipped = 0
+        shorter: ProcessorException | None = None
         try:
             while skipped < saved_cycle:
                 next(generator)
@@ -295,12 +377,14 @@ class GenericProcessor(Wattleflow, IProcessor, IOriginator, ABC):
             error = "Restore failed: dataset shorter than saved cycle"
             self.debug(
                 msg=Event.Restore,
-                step=Event.Failed,
+                step=Event.Check,
                 cycle=saved_cycle,
                 skipped=skipped,
                 error=error,
             )
-            raise ProcessorException(caller=self, error=error) from None
+            shorter = ProcessorException(caller=self, error=error)
+        if shorter is not None:
+            raise shorter
 
         def commit() -> None:
             self._fsm = fsm
@@ -311,13 +395,17 @@ class GenericProcessor(Wattleflow, IProcessor, IOriginator, ABC):
 
     def _resume(self) -> None:
         """Continue after the cycle a previous run checkpointed, if there is one."""
+        unreadable: ProcessorException | None = None
         try:
             memento = self._memento_store.read(self._memento_key)
         except Exception as error:
-            raise ProcessorException(
+            unreadable = ProcessorException(
                 caller=self,
                 error=f"Cannot read checkpoint {self._memento_key!r}: {type(error).__name__}",
-            ) from None
+                exc=error,
+            )
+        if unreadable is not None:
+            raise unreadable
         if memento is None:
             return
         state = memento.get_state()
@@ -395,83 +483,14 @@ class GenericProcessor(Wattleflow, IProcessor, IOriginator, ABC):
             repositories=self._repository_names(),
         )
 
-        if self._memento_store is not None and self._generator is None:
-            self._resume()
-
-        try:
-            if self._generator is None:
-                self._generator = self.create_generator()
-
-            self._fsm.apply(ProcessorAction.START)
-
-            for facade in self._generator:
-                self._current = facade
-                self._flush_outcome = None
-                self._fsm.apply(ProcessorAction.NEXT_ITEM)
-
-                try:
-                    for pipeline in self._pipelines:
-                        pipeline.process(processor=self, facade=facade)
-
-                    self._cycle += 1
-                    self._fsm.apply(ProcessorAction.CYCLE_COMPLETED)
-                    if self._flush_per_cycle:
-                        outcome = self.blackboard.flush(
-                            caller=self, **self.write_context
-                        )
-                        self._flush_outcome = (
-                            outcome if isinstance(outcome, bool) else None
-                        )
-                    if (
-                        self._memento_store is not None
-                        and self._cycle % self._checkpoint_every == 0
-                    ):
-                        self._checkpoint()
-
-                    self.info(
-                        msg=Event.Processed,
-                        cycle=self._cycle,
-                        source=NameHelper.source_name(facade),
-                        document=facade,
-                    )
-                except Exception as e:
-                    reason = "%s.start error: Pipeline processing failed: %s" % (
-                        self.__class__.__name__,
-                        type(e).__name__,
-                    )
-                    self.debug(
-                        msg=Event.Start,
-                        step=Event.Failed,
-                        error=reason,
-                    )
-                    raise PipelineException(
-                        caller=self,
-                        error=reason,
-                    ) from None
-
-            if not self._flush_per_cycle and self._cycle > 0:
-                self.blackboard.flush(caller=self, **self.write_context)
-
-            self._fsm.apply(ProcessorAction.RECORDS_PROCESSED)
-            if self._memento_store is not None:
-                self._release()
-
-        except (PipelineException, ProcessorException):
+        failure, kind = self._run()
+        if failure is not None:
+            # The only failure record of the pass, written outside every except block, so the
+            # error leaves without __context__ (UC06 step 4; NFRQ-SCR-18 c.2).
             if self._fsm.can(ProcessorAction.FAIL):
                 self._fsm.apply(ProcessorAction.FAIL)
-            raise
-        except Exception as e:
-            if self._fsm.can(ProcessorAction.FAIL):
-                self._fsm.apply(ProcessorAction.FAIL)
-            self.debug(
-                msg=Event.Start,
-                step=Event.Failed,
-                cycles=self._cycle,
-                error=type(e).__name__,
-            )
-            raise ProcessorException(
-                caller=self, error=type(e).__name__, err=str(e)
-            ) from None
+            self.debug(msg=Event.Start, step=Event.Failed, cycles=self._cycle, error=kind)
+            raise failure
 
         self.debug(msg=Event.Start, step=Event.Completed, cycles=self._cycle)
         self.info(

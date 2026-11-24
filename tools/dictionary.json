@@ -30,6 +30,10 @@
   "registry": "wattleflow-code-vocabulary",
   "distribution": "wattleflow-workflow",
   "_criterion_version": [
+    "0.17.0 (2026-11-19) — audit.fields gains key, found and file: record keys of",
+    "the memento stores and the processor checkpoint (NFRQ-OBS-02 c.6). Authority:",
+    "SyRS-MST-memento-store v0.0.9 §11 t. 15; author decision 2026-11-19. Proven by",
+    "wem_criterion 0.3.0: 0 finding(s) removed, none added.",
     "0.16.0 (2026-10-30) — domains gains connections, drivers and pipelines:",
     "stdlib-only MemoryConnection, DriverIdentity and the entity pipelines",
     "(STANDARDS §2.6.1). Authority: SyRS-CNC-memory v0.0.1, SyRS-DRV-identity",
@@ -93,7 +97,7 @@
     "PENDING: this revision must be enacted in the documentation — until then the criterion is a",
     "draft and its findings are conformant, not descriptive (D-08)."
   ],
-  "criterion_version": "0.16.0",
+  "criterion_version": "0.17.0",
   "documentation_version": "v0.0.5",
   "_python_reference": "Defines the 'stdlib' set for ORG-01; must track requires-python in pyproject.toml.",
   "python_reference": "3.12",
@@ -532,7 +536,10 @@
       "component": "subsystem or external participant the operation uses",
       "target": "the kind of object the operation acts on",
       "reason": "why the outcome is what it is — a human sentence",
-      "error": "the exception text"
+      "error": "the exception text",
+      "key": "the key a stored value is addressed by",
+      "found": "whether the addressed value exists — a bool",
+      "file": "the path of the file the operation read or wrote"
     },
     "import_guard": [
       "ImportError",
