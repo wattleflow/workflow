@@ -79,10 +79,13 @@ class GenericRepository(Wattleflow, IRepository, ABC):
         self.debug(msg=Event.Constructor, step=Event.Completed)
 
     def __getattr__(self, name: str) -> Any:
+        failure = None
         try:
             preset: PresetDecorator = object.__getattribute__(self, "_preset")
         except AttributeError:
-            raise AttributeError(name) from None
+            failure = AttributeError(name)
+        if failure is not None:
+            raise failure
         return preset.__getattr__(name)
 
     def __repr__(self) -> str:
@@ -137,6 +140,7 @@ class GenericRepository(Wattleflow, IRepository, ABC):
             )
             return None
 
+        failure = None
         try:
             facade: ITarget = self._strategy_read.read(
                 caller=self,
@@ -158,11 +162,14 @@ class GenericRepository(Wattleflow, IRepository, ABC):
                 id=identifier,
                 error=reason,
             )
-            raise RepositoryException(
+            failure = RepositoryException(
                 caller=self,
+                exc=e,
                 error=reason,
                 id=identifier,
-            ) from None
+            )
+        if failure is not None:
+            raise failure
 
         return facade
 
@@ -214,11 +221,10 @@ class GenericRepository(Wattleflow, IRepository, ABC):
                 f"uid={facade.identifier}",
                 f"caller={caller.name}",
             ]
-            reason = "[%s] write failed: %s -> %s: %s" % (
+            reason = "[%s] write failed: %s -> %s" % (
                 self.name,
                 " ".join(parts),
                 type(e).__name__,
-                e,
             )
 
             self.debug(
@@ -230,7 +236,8 @@ class GenericRepository(Wattleflow, IRepository, ABC):
                 error=reason,
                 context=owned,
             )
-            raise RepositoryException(caller=self, error=reason, facade=facade) from None
+            failure = RepositoryException(caller=self, error=reason, facade=facade, exc=e)
+        raise failure
 
     # endregion Public
 

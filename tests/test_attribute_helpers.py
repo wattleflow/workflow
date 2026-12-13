@@ -62,11 +62,13 @@ class MandatoryTest(unittest.TestCase):
             Attribute.mandatory(self.caller, "s", LoadableWattle, s=FOREIGN)
         self.assertIs(caught.exception.caller, self.caller)
 
-    def test_a_missing_module_names_the_caller_and_keeps_its_cause(self):
+    def test_a_missing_module_names_the_caller_and_names_the_error_type(self):
         with self.assertRaises(AttributeException) as caught:
             Attribute.mandatory(self.caller, "s", LoadableWattle, s=MISSING)
         self.assertIs(caught.exception.caller, self.caller)
-        self.assertIsInstance(caught.exception.__cause__, ModuleNotFoundError)
+        self.assertIsNone(caught.exception.__cause__)
+        self.assertIsNone(caught.exception.__context__)
+        self.assertIn("ModuleNotFoundError", str(caught.exception))
 
     def test_the_loading_message_formats_the_name(self):
         with self.assertRaises(AttributeException) as caught:

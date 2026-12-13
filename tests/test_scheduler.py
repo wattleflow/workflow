@@ -60,6 +60,11 @@ def events(listener):
 
 
 class ConstructionTest(unittest.TestCase):
+    def test_default_setup_accepts_contract_arguments_without_creating_an_orchestrator(self):
+        scheduler = Plain(level=logging.CRITICAL)
+        self.assertIsNone(scheduler.setup_orchestrator("example", parallel=True))
+        self.assertIsNone(scheduler._orchestrator)
+
     def test_the_scheduler_can_be_constructed_and_has_no_orchestrator(self):
         scheduler = Plain(level=logging.CRITICAL)
         self.assertIsNone(scheduler._orchestrator)

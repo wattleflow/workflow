@@ -64,13 +64,16 @@ class DriverMetadata:
             if capability in seen:
                 raise ValueError(f"DriverMetadata.capabilities: duplicate '{capability}'")
             seen.add(capability)
+            failure = None
             try:
                 DriverCapability(capability)
             except ValueError:
                 allowed = ", ".join(member.value for member in DriverCapability)
-                raise ValueError(
+                failure = ValueError(
                     f"DriverMetadata.capabilities: unknown '{capability}' (allowed: {allowed})"
-                ) from None
+                )
+            if failure is not None:
+                raise failure
 
 
 # --------------------------------------------------------------------------- #
@@ -345,8 +348,9 @@ class LazyDriverProxy(Wattleflow, IDriver, IObserver, ABC):
     def read(self, uri: str, **kwargs):
         return self._ensure_ready().read(uri, **kwargs)
 
-    def write(self, uri: str, **kwargs):
-        return self._ensure_ready().write(uri, **kwargs)
+    def write(self, *args: Any, **kwargs: Any) -> Any:
+        """Preserve the wrapped driver's positional and named write arguments."""
+        return self._ensure_ready().write(*args, **kwargs)
 
     def update(self, event: Any, **kwargs) -> None:
         if event == Event.Swap and kwargs.get("name") == self._conn_name:

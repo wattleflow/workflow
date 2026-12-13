@@ -164,15 +164,19 @@ class ConnectionManager(Wattleflow, IObserver):
             )
 
         old_connection = self._connections[name]
+        failure = None
         try:
             connected = new_connection.operation(Operation.Connect)
         except Exception as e:
             self.debug(msg=Event.Swap, step=Event.Failed, name=name, error=type(e).__name__)
-            raise ManagerException(
+            failure = ManagerException(
                 caller=self,
+                exc=e,
                 error=f"Hot swap failed, the old connection '{name}' stays active: {type(e).__name__}",
                 name=name,
-            ) from None
+            )
+        if failure is not None:
+            raise failure
         if not connected:
             self.debug(msg=Event.Swap, step=Event.Failed, name=name)
             raise ManagerException(

@@ -63,18 +63,22 @@ class ConfigTest(unittest.TestCase):
         with self.assertRaises(AuditException):
             JSONConfig(self.dir / "nope.json", level=logging.CRITICAL)
 
-    def test_bad_json_raises_value_error_with_cause(self):
+    def test_bad_json_raises_value_error_with_the_error_type(self):
         path = self.write("bad.json", "{bad")
         with self.assertRaises(ValueError) as ctx:
             JSONConfig(path, level=logging.CRITICAL)
         self.assertTrue(str(ctx.exception).startswith("Invalid JSON file:"))
-        self.assertIsInstance(ctx.exception.__cause__, json.JSONDecodeError)
+        self.assertIsNone(ctx.exception.__cause__)
+        self.assertIsNone(ctx.exception.__context__)
+        self.assertIn("JSONDecodeError", str(ctx.exception))
 
-    def test_bad_encoding_raises_value_error_with_cause(self):
+    def test_bad_encoding_raises_value_error_with_the_error_type(self):
         path = self.write("bin.json", b"\xff{}")
         with self.assertRaises(ValueError) as ctx:
             JSONConfig(path, level=logging.CRITICAL)
-        self.assertIsInstance(ctx.exception.__cause__, UnicodeDecodeError)
+        self.assertIsNone(ctx.exception.__cause__)
+        self.assertIsNone(ctx.exception.__context__)
+        self.assertIn("UnicodeDecodeError", str(ctx.exception))
 
     def test_schema_violation_does_not_stop_construction(self):
         config = self.build({"debug": "yes"})

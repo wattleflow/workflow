@@ -155,6 +155,7 @@ class SmallBlackboard(GenericBlackboard[ITarget]):
                 documents=pending,
                 repositories=len(self._repositories),
             )
+            failure = None
             try:
                 confirmed = True
                 for repository in self._repositories:
@@ -169,11 +170,13 @@ class SmallBlackboard(GenericBlackboard[ITarget]):
                     step=Event.Failed,
                     error=f"Writing repository: {type(e).__name__}",
                 )
-                raise BlackboardException(
+                failure = BlackboardException(
                     self,
                     error="repository.write",
                     exc=e,
-                ) from None
+                )
+            if failure is not None:
+                raise failure
 
             if self._fsm.can(BlackboardAction.FLUSH):
                 self._fsm.apply(BlackboardAction.FLUSH)

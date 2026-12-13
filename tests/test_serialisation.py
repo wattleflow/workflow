@@ -88,10 +88,12 @@ class ParserSourceTest(unittest.TestCase):
         parser.parse(payload=b"x", sep=";")
         self.assertEqual(parser.seen["kwargs"], {"sep": ";"})
 
-    def test_a_missing_file_is_a_parser_error_with_its_cause(self):
+    def test_a_missing_file_is_a_parser_error_with_the_error_type(self):
         with self.assertRaises(ParserError) as caught:
             Echo().parse(path="/no/such/file")
-        self.assertIsInstance(caught.exception.__cause__, FileNotFoundError)
+        self.assertIsNone(caught.exception.__cause__)
+        self.assertIsNone(caught.exception.__context__)
+        self.assertIn("FileNotFoundError", str(caught.exception))
 
     def test_a_payload_that_is_not_bytes_is_refused(self):
         for bad in (None, "text", 5, ["a"]):
@@ -123,10 +125,12 @@ class ParserSourceTest(unittest.TestCase):
 
 
 class ParserFailureTest(unittest.TestCase):
-    def test_a_failure_in_the_hook_is_a_parser_error_with_its_cause(self):
+    def test_a_failure_in_the_hook_is_a_parser_error_with_the_error_type(self):
         with self.assertRaises(ParserError) as caught:
             Failing().parse(payload=b"x")
-        self.assertIsInstance(caught.exception.__cause__, ValueError)
+        self.assertIsNone(caught.exception.__cause__)
+        self.assertIsNone(caught.exception.__context__)
+        self.assertIn("ValueError", str(caught.exception))
         self.assertIn("Failing.parse error: ValueError", str(caught.exception))
         self.assertNotIn("bad bytes", str(caught.exception))
 
@@ -200,14 +204,16 @@ class FormatterTest(unittest.TestCase):
             with self.subTest(bad=bad), self.assertRaises(FormatterError):
                 Typed().render(content=bad)
 
-    def test_a_failure_in_serialise_is_a_formatter_error_with_its_cause(self):
+    def test_a_failure_in_serialise_is_a_formatter_error_with_the_error_type(self):
         class Boom(Upper):
             def serialise(self, content, **kwargs):
                 raise ValueError("cannot")
 
         with self.assertRaises(FormatterError) as caught:
             Boom().render(content=1)
-        self.assertIsInstance(caught.exception.__cause__, ValueError)
+        self.assertIsNone(caught.exception.__cause__)
+        self.assertIsNone(caught.exception.__context__)
+        self.assertIn("ValueError", str(caught.exception))
         self.assertIn("Boom.render error: ValueError", str(caught.exception))
         self.assertNotIn("cannot", str(caught.exception))
 
@@ -283,7 +289,9 @@ class StreamTest(unittest.TestCase):
 
         with self.assertRaises(FormatterError) as caught:
             Upper().stream(Closed(), "x")
-        self.assertIsInstance(caught.exception.__cause__, OSError)
+        self.assertIsNone(caught.exception.__cause__)
+        self.assertIsNone(caught.exception.__context__)
+        self.assertIn("OSError", str(caught.exception))
 
 
 class Plus(IStrategy):
@@ -332,11 +340,13 @@ class ConverterTest(unittest.TestCase):
             with self.subTest(bad=type(bad).__name__), self.assertRaises(ConverterError):
                 converter.set_strategy(bad)
 
-    def test_a_failure_in_the_strategy_is_a_converter_error_with_its_cause(self):
+    def test_a_failure_in_the_strategy_is_a_converter_error_with_the_error_type(self):
         converter = Adder(Plus(fail=ValueError("no")))
         with self.assertRaises(ConverterError) as caught:
             converter.convert(1)
-        self.assertIsInstance(caught.exception.__cause__, ValueError)
+        self.assertIsNone(caught.exception.__cause__)
+        self.assertIsNone(caught.exception.__context__)
+        self.assertIn("ValueError", str(caught.exception))
         self.assertIn("Adder.convert error: ValueError", str(caught.exception))
         self.assertNotIn("error: no", str(caught.exception))
 

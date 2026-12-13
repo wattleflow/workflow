@@ -82,10 +82,13 @@ class GenericPipeline(Wattleflow, IPipeline, ABC):
             )
 
     def __getattr__(self, name: str) -> Any:
+        failure = None
         try:
             preset: PresetDecorator = object.__getattribute__(self, "_preset")
         except AttributeError:
-            raise AttributeError(name) from None
+            failure = AttributeError(name)
+        if failure is not None:
+            raise failure
         return preset.__getattr__(name)
 
     def __repr__(self) -> str:
@@ -112,6 +115,7 @@ class GenericPipeline(Wattleflow, IPipeline, ABC):
             processor=processor,
             facade=facade,
         )
+        failure = None
         try:
             if not isinstance(processor, IProcessor):
                 raise PipelineError(
@@ -142,7 +146,9 @@ class GenericPipeline(Wattleflow, IPipeline, ABC):
         except Exception as e:
             error = "%s.process error: %s" % (self.__class__.__name__, type(e).__name__)
             self.debug(msg=Event.Transform, step=Event.Failed, error=error)
-            raise PipelineError(caller=self, error=error) from None
+            failure = PipelineError(caller=self, error=error)
+        if failure is not None:
+            raise failure
 
 
 # --------------------------------------------------------------------------- #

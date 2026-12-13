@@ -14,7 +14,6 @@ from wattleflow.concrete.blackboard import GenericBlackboard
 from wattleflow.concrete.exception import PipelineException, ProcessorException
 from wattleflow.concrete.fault_tolerance import (
     CircuitBreakerInvoker,
-    CircuitOpenError,
     CircuitStateMachine,
 )
 from wattleflow.concrete.memento_store import MementoStoreException, MemoryMementoStore
@@ -227,14 +226,16 @@ class FlushScheduleTest(unittest.TestCase):
 
 
 class FailureTest(unittest.TestCase):
-    def test_a_pipeline_failure_is_a_pipeline_exception_with_its_cause(self):
+    def test_a_pipeline_failure_is_a_pipeline_exception_with_the_error_type(self):
         processor, *_ = build(fail_on=2)
         with self.assertRaises(PipelineException) as caught:
             processor.start()
-        self.assertIsInstance(caught.exception.__cause__, RuntimeError)
+        self.assertIsNone(caught.exception.__cause__)
+        self.assertIsNone(caught.exception.__context__)
+        self.assertIn("RuntimeError", str(caught.exception))
         self.assertEqual(processor.cycle, 2)
 
-    def test_an_open_circuit_without_a_fallback_stops_the_pass_with_its_cause_chain(self):  # BR-FTL-24, BR-FTL-29
+    def test_an_open_circuit_without_a_fallback_stops_the_pass_with_the_error_type(self):  # BR-FTL-24, BR-FTL-29
         machine = CircuitStateMachine(failure_threshold=1, reset_timeout=3600)
         machine.apply(BreakerAction.CALL)
         machine.apply(BreakerAction.FAILURE)
@@ -244,7 +245,9 @@ class FailureTest(unittest.TestCase):
         pipeline.process.side_effect = lambda processor, facade: invoker.invoke()
         with self.assertRaises(PipelineException) as caught:
             processor.start()
-        self.assertIsInstance(caught.exception.__cause__, CircuitOpenError)
+        self.assertIsNone(caught.exception.__cause__)
+        self.assertIsNone(caught.exception.__context__)
+        self.assertIn("CircuitOpenError", str(caught.exception))
         self.assertIs(processor._fsm.state, ProcessorState.FAILED)
         self.assertEqual(processor.cycle, 0)
         command.execute.assert_not_called()

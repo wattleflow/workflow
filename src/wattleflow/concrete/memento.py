@@ -16,7 +16,7 @@ import copy
 from types import MappingProxyType
 from typing import Any
 from collections.abc import Mapping
-from wattleflow.core import IMemento, IObservable
+from wattleflow.core import IMemento, IObservable, IObserver
 from wattleflow.concrete.base import Wattleflow
 
 # --------------------------------------------------------------------------- #
@@ -37,18 +37,18 @@ class MementoClass(IMemento):
 
 
 class ObservableClass(IObservable):
-    def __init__(self):
-        self._listeners = []
+    def __init__(self) -> None:
+        self._listeners: list[IObserver] = []
 
-    def notify(self, **kwargs):
-        for listener in self._listeners:
-            listener.update(**kwargs)
+    def notify(self, event: Any, **kwargs: Any) -> None:
+        for observer in self._listeners:
+            observer.update(event=event, **kwargs)
 
-    def attach(self, listener):
-        self._listeners.append(listener)
+    def attach(self, observer: IObserver) -> None:
+        self._listeners.append(observer)
 
-    def detach(self, listener):
-        self._listeners = [known for known in self._listeners if known is not listener]
+    def detach(self, observer: IObserver) -> None:
+        self._listeners = [known for known in self._listeners if known is not observer]
 
 
 class GenericMemento(Wattleflow, IMemento):

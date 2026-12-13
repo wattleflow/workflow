@@ -85,8 +85,8 @@ class FileStorage:
         self.path = Path(repository_path)
 
         if (
-            not create  # noqa: W503
-            and (not os.path.isdir(self.path) or not os.access(self.path, os.R_OK))  # noqa: W503
+            not create
+            and (not os.path.isdir(self.path) or not os.access(self.path, os.R_OK))
         ):
             raise FileNotFoundError(f"Path doesn't exist or not accessible: {str(self.path)}")
 
@@ -135,7 +135,7 @@ class Project:
         for parent in [p] + list(p.parents):
             parts = parent.parts
             for i in range(0, len(parts) - len(marker_parts) + 1):
-                if tuple(parts[i : i + len(marker_parts)]) == marker_parts:  # noqa: E203
+                if tuple(parts[i : i + len(marker_parts)]) == marker_parts:
                     found = Path(*parts[: i + len(marker_parts)])
                     break
             if found:

@@ -47,6 +47,7 @@ class PipelineEntityLink(GenericEntityPipeline):
         if source is None:
             self.debug(msg=Event.Transform, step=Event.Check, reason="no source")
             return None
+        failure = None
         try:
             if self.create is True:
                 result = driver.write(self.namespace, source, kinds=self.kinds)
@@ -54,7 +55,9 @@ class PipelineEntityLink(GenericEntityPipeline):
                 result = driver.read(self.namespace, source=source, kinds=self.kinds)
         except DriverException as e:
             self.debug(msg=Event.Transform, step=Event.Failed, error=type(e).__name__)
-            raise PipelineError(caller=self, error=f"driver failed: {type(e).__name__}") from e
+            failure = PipelineError(caller=self, error=f"driver failed: {type(e).__name__}")
+        if failure is not None:
+            raise failure
         results = result if isinstance(result, list) else [result]
         if self.apply is not False:
             content = [r.content for r in results] if isinstance(result, list) else result.content

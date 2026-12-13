@@ -6,17 +6,52 @@
 # Run from `workflow/`:
 #   PYTHONPATH=src:../core/src python -m unittest discover -s tests -t . -v
 import gc
+from inspect import signature
+from typing import get_type_hints
 import unittest
 from types import MappingProxyType
 from unittest.mock import patch
 
+from wattleflow.blackboards.large import LargeBlackboard
+from wattleflow.blackboards.small import SmallBlackboard
 from wattleflow.concrete import blackboard as module
 from wattleflow.concrete.blackboard import GenericBlackboard, TRANSITIONS
 from wattleflow.concrete.exception import BlackboardException
 from wattleflow.concrete.repository import GenericRepository
 from wattleflow.concrete.strategy import StrategyCreate, StrategyWrite
-from wattleflow.core import IOriginator, IWattleflow
+from wattleflow.core import IBlackboard, IOriginator, IPipeline, IRepository, ITarget, IWattleflow
 from wattleflow.decorators.preset import PresetGate
+
+
+class WriteContractTest(unittest.TestCase):
+    def test_repository_write_requires_the_calling_board_and_facade(self):
+        for cls in (IRepository, GenericRepository):
+            with self.subTest(cls=cls):
+                write = signature(cls.write)
+                write.bind(self, object(), object())
+                write.bind(self, caller=object(), facade=object(), extra=True)
+                with self.assertRaises(TypeError):
+                    write.bind(self, facade=object())
+                with self.assertRaises(TypeError):
+                    write.bind(self, object(), object(), object())
+                hints = get_type_hints(cls.write)
+                self.assertIs(hints["caller"], IBlackboard)
+                self.assertIs(hints["facade"], ITarget)
+                self.assertIs(hints["return"], bool)
+
+    def test_blackboard_write_accepts_pipeline_and_facade_with_named_options(self):
+        for cls in (IBlackboard, GenericBlackboard, SmallBlackboard, LargeBlackboard):
+            with self.subTest(cls=cls):
+                write = signature(cls.write)
+                write.bind(self, object(), object())
+                write.bind(self, pipeline=object(), facade=object(), processor=object())
+                with self.assertRaises(TypeError):
+                    write.bind(self, caller=object(), facade=object())
+                with self.assertRaises(TypeError):
+                    write.bind(self, object(), object(), object())
+                hints = get_type_hints(cls.write)
+                self.assertIs(hints["pipeline"], IPipeline)
+                self.assertIs(hints["facade"], ITarget)
 
 
 class Create(StrategyCreate):

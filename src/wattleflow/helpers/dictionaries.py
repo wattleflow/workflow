@@ -28,17 +28,13 @@ from __future__ import annotations
 class AttributeDict:
     def __init__(self, dictionary):
         for key, value in dictionary.items():
-            if isinstance(value, dict):
-                value = AttributeDict(value)
-            self.__dict__[key] = value
+            self.__dict__[key] = AttributeDict(value) if isinstance(value, dict) else value
 
 
 class Dictionary:
     def __init__(self, **kwargs):
         for key, value in kwargs.items():
-            if isinstance(value, dict):
-                value = Dictionary(**value)
-            self.__dict__[key] = value
+            self.__dict__[key] = Dictionary(**value) if isinstance(value, dict) else value
 
 
 # --------------------------------------------------------------------------- #

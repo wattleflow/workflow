@@ -207,7 +207,8 @@ class MomentHelper:
         try:
             return make()
         except (OverflowError, ValueError) as e:
-            raise MomentRangeError(f"outside years 1-9999 in this form ({type(e).__name__})") from None
+            failure = MomentRangeError(f"outside years 1-9999 in this form ({type(e).__name__})")
+        raise failure
 
 
 class MomentAwareHelper(MomentHelper):
@@ -292,7 +293,7 @@ class MomentAwareHelper(MomentHelper):
         return cls._shown(lambda: cls.to_datetime(x, timezone.utc).astimezone())
 
     @classmethod
-    def to_str(cls, x, fmt: str = None, tz=None) -> str:
+    def to_str(cls, x, fmt: str | None = None, tz=None) -> str:
         """Without `fmt`: the form of str(datetime). With `fmt`: strftime."""
         dt = cls.to_datetime(x, tz)
         return str(dt) if fmt is None else dt.strftime(fmt)
@@ -448,7 +449,7 @@ class MomentNaiveHelper(MomentHelper):
         return cls._shown(lambda: cls._E_NA + timedelta(microseconds=ns // 1000))
 
     @classmethod
-    def to_str(cls, x, fmt: str = None) -> str:
+    def to_str(cls, x, fmt: str | None = None) -> str:
         dt = cls.to_datetime(x)
         return str(dt) if fmt is None else dt.strftime(fmt)
 

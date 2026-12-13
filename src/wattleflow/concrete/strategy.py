@@ -47,9 +47,10 @@ class Strategy(Wattleflow, IStrategy, ABC):
         except StrategyException:
             raise
         except Exception as e:
-            error = "%s.%s error: %s: %s" % (type(self).__name__, operation, type(e).__name__, e)
+            error = f"{type(self).__name__}.{operation} error: {type(e).__name__}"
             self.debug(msg=Event.Executing, step=Event.Failed, operation=operation, error=error)
-            raise StrategyException(caller=self, error=error) from None
+            failure = StrategyException(caller=self, error=error, exc=e)
+        raise failure
 
 
 class StrategyGenerate(Strategy, ABC):

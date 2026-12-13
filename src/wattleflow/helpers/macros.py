@@ -32,7 +32,7 @@ class TextMacros:
 
     REDOS = re.compile(r"\([^()]*[+*?][^()]*\)[+*{]")
 
-    def __init__(self, list_of_macros: list = None, flag=re.IGNORECASE):
+    def __init__(self, list_of_macros: list | None = None, flag=re.IGNORECASE):
         self._compiled: CompiledMacros = []
         self.log = logging.getLogger(__name__)
         self.flag = flag

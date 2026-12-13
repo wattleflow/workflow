@@ -84,11 +84,13 @@ class AuditTest(unittest.TestCase):
 
 
 class FailureTest(unittest.TestCase):
-    def test_a_transform_failure_is_a_pipeline_error_with_its_cause(self):
+    def test_a_transform_failure_is_a_pipeline_error_with_the_error_type(self):
         pipeline, (processor, facade) = Failing(), inputs()
         with self.assertRaises(PipelineError) as caught:
             pipeline.process(processor, facade)
-        self.assertIsInstance(caught.exception.__cause__, ValueError)
+        self.assertIsNone(caught.exception.__cause__)
+        self.assertIsNone(caught.exception.__context__)
+        self.assertIn("ValueError", str(caught.exception))
         self.assertIn("Failing.process error: ValueError", str(caught.exception))
         self.assertNotIn("transform down", str(caught.exception))
 

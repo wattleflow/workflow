@@ -117,10 +117,15 @@ class Orchestrator(Wattleflow, IEventSource, IFacade):
                 processor=proc_name,
                 error=type(e).__name__,
             )
-            raise OrchestratorException(
+            failure = OrchestratorException(
                 self,
                 f"Error processing {proc_name}: {type(e).__name__}",
-            ) from None
+                exc=e,
+            )
+        else:
+            return
+        # Raise outside the handler so the original exception is not retained.
+        raise failure
 
     # endregion Internal
 
@@ -230,10 +235,15 @@ class Orchestrator(Wattleflow, IEventSource, IFacade):
                 if errors:
                     if len(errors) == 1:
                         raise errors[0]
+                    reasons = []
+                    for failure in errors:
+                        if not isinstance(failure, OrchestratorException):
+                            raise failure
+                        reasons.append(failure.reason)
                     raise OrchestratorException(
                         self,
-                        f"{len(errors)} processors failed: " + "; ".join(type(e).__name__ for e in errors),
-                    ) from errors[0]
+                        f"{len(errors)} processors failed: " + "; ".join(reasons),
+                    )
             else:
                 for processor in self._processors:
                     if not self._running:

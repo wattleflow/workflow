@@ -307,12 +307,14 @@ class RetryInvoker(GenericInvoker):
                     )
                     if attempt == 1:
                         raise
-                    raise RetryExhaustedError(self, attempt, error) from None
+                    failure = RetryExhaustedError(self, attempt, error)
+                    break
                 self._publish(
                     RETRY_SCHEDULED,
                     {"attempt": attempt, "delay": delay, "error": type(error).__name__},
                 )
                 self._sleep(delay)
+        raise failure
 
 
 # --------------------------------------------------------------------------- #

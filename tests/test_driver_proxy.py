@@ -54,6 +54,12 @@ class FakeDriver:
     def read(self, uri, **kwargs):
         return uri
 
+    def write(self, *args, **kwargs):
+        return args, kwargs
+
+    def metadata(self):
+        return self.state
+
     def pause(self):
         self.paused += 1
         self.state = DriverState.PAUSED
@@ -63,6 +69,22 @@ def proxy():
     FakeDriver.built = 0
     manager = FakeManager()
     return LazyDriverProxy(FakeDriver, manager, "db"), manager
+
+
+class DriverForwardingTest(unittest.TestCase):
+    def test_write_preserves_positional_and_named_arguments(self):
+        lazy, _ = proxy()
+        data = object()
+        self.assertEqual(lazy.write("dest", data, mode="w"), (("dest", data), {"mode": "w"}))
+        self.assertEqual(lazy.write(uri="dest", data=data), ((), {"uri": "dest", "data": data}))
+        self.assertEqual(lazy.write(data, filename="dest"), ((data,), {"filename": "dest"}))
+        self.assertEqual(FakeDriver.built, 1)
+
+    def test_metadata_uses_the_live_driver_instance(self):
+        lazy, manager = proxy()
+        self.assertEqual(lazy.metadata(), DriverState.LIVE)
+        self.assertEqual(manager.connection.requests, 1)
+        self.assertEqual(FakeDriver.built, 1)
 
 
 class LazyQueriesTest(unittest.TestCase):

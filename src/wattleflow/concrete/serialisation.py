@@ -116,6 +116,7 @@ class GenericParser(IParser[Content], ABC):
     def _deserialise(self, reader: BinaryIO, **kwargs) -> Content: ...
 
     def parse(self, **kwargs) -> Content:
+        failure = None
         try:
             with self._reader(kwargs) as stream:
                 return self._deserialise(stream, **kwargs)
@@ -123,7 +124,9 @@ class GenericParser(IParser[Content], ABC):
             raise
         except Exception as e:
             error = "%s.parse error: %s" % (self.name, type(e).__name__)
-            raise self.ERROR(caller=self, error=error) from None
+            failure = self.ERROR(caller=self, error=error)
+        if failure is not None:
+            raise failure
 
     @contextmanager
     def _reader(self, kwargs: dict) -> Iterator[BinaryIO]:
@@ -203,7 +206,8 @@ class GenericFormatter(IFormatter[Content], ABC):
             raise
         except Exception as e:
             error = "%s.render error: %s" % (self.name, type(e).__name__)
-            raise self.ERROR(caller=self, error=error) from None
+            failure = self.ERROR(caller=self, error=error)
+        raise failure
 
     def check(self, content: Content) -> None:
         """The content gate: `content` must be an instance of CONTENT."""
@@ -219,13 +223,16 @@ class GenericFormatter(IFormatter[Content], ABC):
     def stream(self, handle: BinaryIO, content: Content, **kwargs) -> None:
         encoding = self.encoding_of(**kwargs)
         payload = self.render(content=content, **kwargs)
+        failure = None
         try:
             handle.write(payload.encode(encoding) if isinstance(payload, str) else bytes(payload))
         except self.ERRORS:
             raise
         except Exception as e:
             error = "%s.stream error: %s" % (self.name, type(e).__name__)
-            raise self.ERROR(caller=self, error=error) from None
+            failure = self.ERROR(caller=self, error=error)
+        if failure is not None:
+            raise failure
 
     def encoding_of(self, **kwargs) -> str:
         return kwargs.get("encoding") or self.ENCODING
@@ -287,7 +294,8 @@ class GenericConverter(IStrategyContext, ABC):
             raise
         except Exception as e:
             error = "%s.convert error: %s" % (self.name, type(e).__name__)
-            raise self.ERROR(caller=self, error=error) from None
+            failure = self.ERROR(caller=self, error=error)
+        raise failure
 
     def convert(self, source: Any, **kwargs) -> Any:
         return self.execute_strategy(self, source=source, **kwargs)

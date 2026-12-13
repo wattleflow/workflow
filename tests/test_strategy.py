@@ -1,12 +1,14 @@
 # Module name: tests/test_strategy.py
 # Tests for the strategy families (SyRS-STR-strategy): the method names that carry the intent, `algorithm` as the
-# one abstract method, write answering a bool, every failure carried as StrategyException with its
-# cause (a StrategyException from the specialisation passes through unchanged).
+# one abstract method, write answering a bool, every failure carried as StrategyException with the
+# exception type (a StrategyException from the specialisation passes through unchanged).
 #
 # Run from `workflow/`:
 #   PYTHONPATH=src:../core/src python -m unittest tests.test_strategy -v
 import logging
+import traceback
 import unittest
+from unittest.mock import patch
 
 from wattleflow.concrete.exception import StrategyException
 from wattleflow.concrete.strategy import (
@@ -91,15 +93,21 @@ class FailureTest(unittest.TestCase):
         ("write", StrategyWrite, lambda s, c: s.write(c, "f")),
     )
 
-    def test_a_failure_in_algorithm_is_a_strategy_exception_with_its_cause(self):
+    def test_a_failure_in_algorithm_is_a_strategy_exception_with_the_error_type(self):
         for operation, base, call in self.CASES:
             with self.subTest(operation=operation):
                 strategy = build(base, error=ValueError("source down"))
-                with self.assertRaises(StrategyException) as caught:
-                    call(strategy, Caller())
-                self.assertIsInstance(caught.exception.__cause__, ValueError)
+                with patch.object(type(strategy), "debug") as debug:
+                    with self.assertRaises(StrategyException) as caught:
+                        call(strategy, Caller())
+                self.assertIn("ValueError", debug.call_args.kwargs["error"])
+                self.assertNotIn("source down", str(debug.call_args_list))
+                self.assertIsNone(caught.exception.__cause__)
+                self.assertIsNone(caught.exception.__context__)
+                self.assertIn("ValueError", str(caught.exception))
                 text = str(caught.exception)
-                for part in ("Concrete", operation, "source down"):
+                self.assertNotIn("source down", "".join(traceback.format_exception(caught.exception)))
+                for part in ("Concrete", operation, "ValueError"):
                     self.assertIn(part, text)
 
     def test_a_strategy_exception_from_the_specialisation_is_not_wrapped_again(self):

@@ -153,6 +153,7 @@ class Config(Wattleflow, IConfig):
 
     def _load_settings(self):
         caller = type(self).__name__
+        failure = None
         try:
             self._data = self._parse(self._config_file.read_text(encoding=self.ENCODING))
 
@@ -176,7 +177,7 @@ class Config(Wattleflow, IConfig):
                 target="file",
                 error=type(e).__name__,
             )
-            raise FileNotFoundError(f"Configuration file not found: {self.config_file}") from None
+            failure = FileNotFoundError(f"Configuration file not found: {self.config_file} (FileNotFoundError)")
         except self.ERRORS as e:
             self.debug(
                 msg=Event.Configure,
@@ -184,7 +185,9 @@ class Config(Wattleflow, IConfig):
                 target=self.FORMAT,
                 error=type(e).__name__,
             )
-            raise ValueError(f"Invalid {self.FORMAT} file: {self.config_file}. Error: {type(e).__name__}") from None
+            failure = ValueError(f"Invalid {self.FORMAT} file: {self.config_file}. Error: {type(e).__name__}")
+        if failure is not None:
+            raise failure
 
     @classmethod
     def flatten_config(cls, config: dict, parent_key: str = "", sep: str = "_") -> dict:

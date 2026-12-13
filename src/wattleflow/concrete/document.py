@@ -87,7 +87,7 @@ class Document(Wattleflow, IAdaptee, Generic[Content], ABC):
 
     @property
     @abstractmethod
-    def size(self) -> int: ...  # noqa: E704
+    def size(self) -> int: ...
 
     def clear(self) -> None:
         self.debug(msg=Event.Clear, step=Event.Starting)
@@ -138,8 +138,8 @@ class Document(Wattleflow, IAdaptee, Generic[Content], ABC):
     def __eq__(self, other: object) -> bool:
         return (
             isinstance(other, Document)
-            and self.identifier == other.identifier  # noqa: W503
-            and type(self) is type(other)  # noqa: W503
+            and self.identifier == other.identifier
+            and type(self) is type(other)
         )
 
     def __hash__(self) -> int:
@@ -191,9 +191,10 @@ class DocumentFacade(Wattleflow, ITarget, Generic[Adaptee], ABC):
         try:
             return getattr(adaptee, attr)
         except AttributeError :
-            raise AttributeError(
+            failure = AttributeError(
                 f"'{self.__class__.__name__}' object has no attribute '{attr}'"
-            ) from None
+            )
+        raise failure
 
     def __repr__(self) -> str:
         return f"{self.name}:{getattr(self, 'identifier', '')}"

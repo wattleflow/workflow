@@ -24,7 +24,7 @@ SRC = Path(__file__).resolve().parents[1] / "src" / "wattleflow"
 def forwarded_exception_text(path: Path) -> list[int]:
     """Lines where a caught exception's own text reaches a message or a record."""
     lines = []
-    for node in ast.walk(ast.parse(path.read_text())):
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
         if not (isinstance(node, ast.ExceptHandler) and node.name):
             continue
         for sub in ast.walk(node):

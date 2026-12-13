@@ -164,12 +164,14 @@ class RetryInvokerTest(unittest.TestCase):
         self.assertEqual(self.listener.types(), [RETRY_SCHEDULED, RETRY_SCHEDULED])
         self.assertEqual(self.listener.events[0].payload["attempt"], 1)
 
-    def test_exhaustion_is_chained_to_the_last_error(self):
+    def test_exhaustion_keeps_last_error_without_chaining(self):
         error = RuntimeError("down")
         invoker = self.build(Operation(failures=9, error=error), max_attempts=3, base_delay=0)
         with self.assertRaises(RetryExhaustedError) as caught:
             invoker.invoke()
-        self.assertIs(caught.exception.__cause__, error)
+        self.assertIsNone(caught.exception.__cause__)
+        self.assertIsNone(caught.exception.__context__)
+        self.assertIn("RuntimeError", str(caught.exception))
         self.assertEqual(self.listener.types()[-1], RETRY_GAVE_UP)
         self.assertEqual((caught.exception.attempts, caught.exception.last_error), (3, error))
         self.assertIs(caught.exception.caller, invoker)

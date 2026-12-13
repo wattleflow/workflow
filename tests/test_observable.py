@@ -8,11 +8,30 @@
 import logging
 import threading
 import unittest
+from unittest.mock import Mock
 
 from wattleflow.concrete.exception import AttributeException
+from wattleflow.concrete.memento import ObservableClass
 from wattleflow.concrete.observable import ThreadSafeObservable
 from wattleflow.core.concurrent import IObserverReactive
 from wattleflow.audit import GenericAudit as Audit
+
+
+class ObservableContractTest(unittest.TestCase):
+    def test_observer_receives_positional_and_named_events_until_detached(self):
+        class Source(ObservableClass):
+            name = "source"
+
+        source = Source()
+        observer = Mock()
+        source.attach(observer=observer)
+        source.notify("started", count=1)
+        observer.update.assert_called_once_with(event="started", count=1)
+        observer.reset_mock()
+        source.notify(event="completed", count=2)
+        source.detach(observer=observer)
+        source.notify("ignored")
+        observer.update.assert_called_once_with(event="completed", count=2)
 
 
 class Recorder(IObserverReactive):

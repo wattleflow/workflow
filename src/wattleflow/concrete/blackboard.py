@@ -25,6 +25,7 @@ from wattleflow.core import (
     IPipeline,
     IProcessor,
     IRepository,
+    ITarget,
     IWattleflow,
 )
 from wattleflow.core.transactional import Item
@@ -279,7 +280,7 @@ class GenericBlackboard(Wattleflow, IBlackboard, Generic[Item], ABC):
     def read(self, identifier: str, **kwargs) -> Item: ...
 
     @abstractmethod
-    def write(self, pipeline: IPipeline, facade: Any, **kwargs) -> Any: ...
+    def write(self, pipeline: IPipeline, facade: ITarget, **kwargs: Any) -> Any: ...
 
     # endregion Abstract
 

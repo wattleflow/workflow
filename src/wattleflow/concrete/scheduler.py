@@ -80,7 +80,8 @@ class Scheduler(Wattleflow, IScheduler, ABC):
 
             self.setup_orchestrator()
 
-    def setup_orchestrator(self) -> None:
+    def setup_orchestrator(self, *_args: Any, **_kwargs: Any) -> None:
+        """Subclasses may use the setup arguments to configure their orchestrator."""
         self.debug(msg=Event.Configuring, name=self.name)
 
     def start_orchestration(self, parallel: bool = False):
@@ -136,10 +137,13 @@ class Scheduler(Wattleflow, IScheduler, ABC):
     def __getattr__(self, name: str) -> Any:
         if name.startswith("_"):
             raise AttributeError(name)
+        failure = None
         try:
             preset = object.__getattribute__(self, "_preset")
         except AttributeError:
-            raise AttributeError(name) from None
+            failure = AttributeError(name)
+        if failure is not None:
+            raise failure
         return getattr(preset, name)
 
 

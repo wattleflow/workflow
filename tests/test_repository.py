@@ -15,7 +15,7 @@ from unittest.mock import MagicMock
 
 from wattleflow.concrete.blackboard import GenericBlackboard
 from wattleflow.concrete.driver import GenericDriver
-from wattleflow.concrete.exception import RepositoryException, StrategyException
+from wattleflow.concrete.exception import RepositoryException
 from wattleflow.concrete.repository import GenericRepository, RepositoryWithDriver
 from wattleflow.concrete.strategy import StrategyRead, StrategyWrite
 from wattleflow.core import ITarget
@@ -152,15 +152,16 @@ class WriteTest(unittest.TestCase):
         self.assertEqual(strategy.calls[0][2]["extra"], "x")
         self.assertEqual(strategy.calls[0][2]["more"], 1)
 
-    def test_a_strategy_failure_is_a_repository_exception_with_its_cause_and_context(self):
+    def test_a_strategy_failure_is_a_repository_exception_with_safe_context(self):
         repository = WithContext(strategy_write=Write(fail=True), **QUIET)
         with self.assertRaises(RepositoryException) as caught:
             repository.write(board(), facade("doc-7"))
-        # the strategy layer wraps first: RepositoryException <- StrategyException <- RuntimeError
-        self.assertIsInstance(caught.exception.__cause__, StrategyException)
-        self.assertIsInstance(caught.exception.__cause__.__cause__, RuntimeError)
+        self.assertIsNone(caught.exception.__cause__)
+        self.assertIsNone(caught.exception.__context__)
+        self.assertIn("StrategyException", str(caught.exception))
         text = str(caught.exception)
-        for part in ("doc-7", "board", "extra=str", "RuntimeError", "write down"):
+        self.assertNotIn("write down", text)
+        for part in ("doc-7", "board", "extra=str", "StrategyException"):
             self.assertIn(part, text)
 
     def test_a_caller_that_is_not_a_blackboard_is_a_repository_exception(self):
@@ -194,12 +195,13 @@ class ReadTest(unittest.TestCase):
         self.assertIs(caller, repository)
         self.assertEqual((identifier, kwargs["key"]), ("x", 1))
 
-    def test_a_read_failure_is_a_repository_exception_with_its_cause(self):
+    def test_a_read_failure_is_a_repository_exception_with_the_error_type(self):
         repository = make(read=Read(fail=True))
         with self.assertRaises(RepositoryException) as caught:
             repository.read("x")
-        self.assertIsInstance(caught.exception.__cause__, StrategyException)
-        self.assertIsInstance(caught.exception.__cause__.__cause__, RuntimeError)
+        self.assertIsNone(caught.exception.__cause__)
+        self.assertIsNone(caught.exception.__context__)
+        self.assertIn("StrategyException", str(caught.exception))
 
 
 class IdentityTest(unittest.TestCase):

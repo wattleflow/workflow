@@ -153,12 +153,14 @@ class SequentialTest(unittest.TestCase):
         self.assertEqual([k["processor"] for e, k in listener.log if e is Event.Processed], ["a", "b"])
         self.assertTrue(all(k["duration"] >= 0 for e, k in listener.log if e is Event.Processed))
 
-    def test_a_failure_stops_the_rest_and_raises_with_the_cause(self):
+    def test_a_failure_stops_the_rest_and_reports_only_the_error_type(self):
         log, listener = [], Listener()
         orchestrator = make(Proc("a", log, fail=True), Proc("b", log), listeners=(listener,))
         with self.assertRaises(OrchestratorException) as caught:
             orchestrator.start()
-        self.assertIsInstance(caught.exception.__cause__, RuntimeError)
+        self.assertEqual(caught.exception.reason, "Error processing a: RuntimeError")
+        self.assertIsNone(caught.exception.__cause__)
+        self.assertIsNone(caught.exception.__context__)
         self.assertEqual(log, ["a"])
 
     def test_completed_is_emitted_after_a_failure_and_running_is_reset(self):
@@ -219,10 +221,21 @@ class ParallelTest(unittest.TestCase):
         orchestrator = make(Proc("a", [], fail=True), Proc("b", [], fail=True), Proc("c", []))
         with self.assertRaises(OrchestratorException) as caught:
             orchestrator.start(parallel=True)
-        text = str(caught.exception)
-        self.assertIn("Error processing a", text)
-        self.assertIn("Error processing b", text)
-        self.assertNotIn("Error processing c", text)
+        prefix, details = caught.exception.reason.split(": ", 1)
+        self.assertEqual(prefix, "2 processors failed")
+        self.assertCountEqual(
+            details.split("; "), ["Error processing a: RuntimeError", "Error processing b: RuntimeError"]
+        )
+        self.assertIsNone(caught.exception.__cause__)
+        self.assertIsNone(caught.exception.__context__)
+
+    def test_one_parallel_failure_keeps_its_name_without_the_original_exception(self):
+        orchestrator = make(Proc("ok", []), Proc("failed", [], fail=True))
+        with self.assertRaises(OrchestratorException) as caught:
+            orchestrator.start(parallel=True)
+        self.assertEqual(caught.exception.reason, "Error processing failed: RuntimeError")
+        self.assertIsNone(caught.exception.__cause__)
+        self.assertIsNone(caught.exception.__context__)
 
     def test_stop_during_a_parallel_run_does_not_interrupt_running_processors(self):
         gate, entered, log = threading.Event(), threading.Event(), []

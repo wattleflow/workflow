@@ -188,14 +188,17 @@ class Attribute:
         if not isinstance(obj, str):
             raise TypeError(f"Expected class path as string for {name}, got {type(obj).__name__}")
 
+        failure = None
         try:
             klass = Attribute._class_at(obj)
         except ModuleNotFoundError as e:
-            raise ModuleNotFoundError(
-                f"Class {obj!r} could not be loaded: module {e.name!r} not found."
-            ) from None
+            failure = ModuleNotFoundError(
+                f"Class {obj!r} could not be loaded: module {e.name!r} not found (ModuleNotFoundError)."
+            )
         except Exception as e:
-            raise ValueError(f"Failed to load {obj}: {type(e).__name__}") from None
+            failure = ValueError(f"Failed to load {obj}: {type(e).__name__}")
+        if failure is not None:
+            raise failure
 
         if not (isinstance(klass, type) and issubclass(klass, cls)):
             error = f"Loaded class {obj} is not a subclass of {cls.__name__}"
@@ -211,7 +214,8 @@ class Attribute:
         try:
             return ClassLoader(obj, **kwargs).instance
         except Exception as e:
-            raise ValueError(f"Failed to instantiate {obj}: {type(e).__name__}") from None
+            failure = ValueError(f"Failed to instantiate {obj}: {type(e).__name__}")
+        raise failure
 
     @classmethod
     def _resolve(
@@ -239,13 +243,14 @@ class Attribute:
             except AttributeException:
                 raise
             except Exception as e:
-                raise AttributeException(
+                failure = AttributeException(
                     caller=caller,
                     error=f"Error loading class: kwargs[{name!r}]: {type(e).__name__}",
                     name=name,
                     cls=expected,
                     **_extra(params),
-                ) from None
+                )
+            raise failure
 
         raise AttributeException(
             caller=caller,
@@ -258,15 +263,15 @@ class Attribute:
         )
 
     @staticmethod
-    def _is_family(cls: object) -> bool:
-        return isinstance(cls, type) and issubclass(cls, IWattleflow)
+    def _is_family(candidate: object) -> bool:
+        return isinstance(candidate, type) and issubclass(candidate, IWattleflow)
 
     @staticmethod
     def mandatory(caller: object, name: str, cls: type, **kwargs) -> bool:
         if name not in kwargs:
             raise AttributeException(
                 caller=caller,
-                error=f"{NameHelper.owner(caller)!r}: Mandatory value {name!r} not found in kwargs!",  # noqa: E501
+                error=f"{NameHelper.owner(caller)!r}: Mandatory value {name!r} not found in kwargs!",
                 name=name,
                 cls=cls,
                 **_extra(kwargs),

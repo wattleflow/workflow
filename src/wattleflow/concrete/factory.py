@@ -18,7 +18,7 @@ __all__ = [
 import difflib
 import os
 from collections.abc import Iterable
-from typing import TYPE_CHECKING, Any, ClassVar, NoReturn
+from typing import TYPE_CHECKING, Any, ClassVar
 from logging import getLogger
 from wattleflow.core import IConfig
 from wattleflow.enums.event import Event
@@ -226,19 +226,21 @@ class WorkflowFactory:
         if section is None:
             return None, None
         if not isinstance(section, dict):
-            cls._fail("workflows.memento", workflow, "`memento` must be a mapping")
+            raise cls._failure("workflows.memento", workflow, "`memento` must be a mapping")
         name = section.get("store")
         store_class = cls._MEMENTO_STORES.get(name) if isinstance(name, str) else None
         if store_class is None:
             store_class = cls._resolve_section("workflows.memento", section, key="store")
         if not (isinstance(store_class, type) and issubclass(store_class, MementoStore)):
-            cls._fail("workflows.memento", workflow, f"{name!r} is not a MementoStore")
+            raise cls._failure("workflows.memento", workflow, f"{name!r} is not a MementoStore")
         options = {k: v for k, v in section.items() if k not in ("store", "checkpoint_every")}
         try:
             store = store_class(**options)
         except Exception as error:
-            cls._fail("workflows.memento", workflow, type(error).__name__)
-        return store, section.get("checkpoint_every")
+            failure = cls._failure("workflows.memento", workflow, type(error).__name__)
+        else:
+            return store, section.get("checkpoint_every")
+        raise failure
 
     @classmethod
     def _build_exporters(cls, exporters: Any, built: Workflow, workflow_name: str | None = None) -> list:
@@ -248,7 +250,7 @@ class WorkflowFactory:
         sinks = []
         for entry in exporters or ():
             if not isinstance(entry, dict) or "sink" not in entry:
-                cls._fail("monitoring.exporters", entry, "each exporter needs `sink:`")
+                raise cls._failure("monitoring.exporters", entry, "each exporter needs `sink:`")
             options = dict(entry)
             if workflow_name and "instance" not in options:
                 options["instance"] = workflow_name
@@ -269,7 +271,7 @@ class WorkflowFactory:
         """Without a `monitoring:` section, or with `level: OFF`, no monitor exists at all."""
         monitoring = adapter.find(*sections, "monitoring", default=None) or {}
         if not isinstance(monitoring, dict):
-            cls._fail("monitoring", monitoring, "must be a mapping")
+            raise cls._failure("monitoring", monitoring, "must be a mapping")
         unknown = sorted(set(monitoring) - cls._MONITORING_KEYS)
         if unknown:
             logger.warning(msg=Event.Configure, target="monitoring", discarded=unknown)
@@ -426,7 +428,7 @@ class WorkflowFactory:
         return {**inline, **nested}
 
     @classmethod
-    def _fail(cls, section: str, item: dict, error: str) -> NoReturn:
+    def _failure(cls, section: str, item: dict, error: str) -> WorkflowFactoryException:
         """Report a configuration failure with the offending section and item name."""
         item_name = item.get("name", "<no-name>") if isinstance(item, dict) else "<not-a-dict>"
         reason = f"{section}[name={item_name!r}]: {error}"
@@ -437,7 +439,7 @@ class WorkflowFactory:
             item_name=item_name,
             error=reason,
         )
-        raise WorkflowFactoryException(cls, reason) from None
+        return WorkflowFactoryException(cls, reason)
 
     @classmethod
     def _resolve_section(cls, section: str, item: dict, key: str = "type") -> type:
@@ -445,7 +447,8 @@ class WorkflowFactory:
         try:
             return cls.resolve(item.get(key, None) if isinstance(item, dict) else None)
         except WorkflowFactoryException as e:
-            cls._fail(section, item, type(e).__name__)
+            failure = cls._failure(section, item, type(e).__name__)
+        raise failure
 
     @classmethod
     def _driver_context(
@@ -466,7 +469,7 @@ class WorkflowFactory:
 
         name = configuration.get("driver", None)
         if not name:
-            cls._fail(
+            raise cls._failure(
                 section,
                 item,
                 f"configuration.driver is mandatory for {target.__name__}",
@@ -475,11 +478,12 @@ class WorkflowFactory:
         try:
             return {"driver": drivers.get_driver(name)}
         except ManagerException:
-            cls._fail(
+            failure = cls._failure(
                 section,
                 item,
                 f"driver {name!r} is not registered under managers.drivers",
             )
+        raise failure
 
     @classmethod
     def _extra(cls, hook, component: type) -> dict:
@@ -564,10 +568,13 @@ class WorkflowFactory:
 
             if memento_store is not None:
                 key = config.get("name") or processor_class.__name__
+                failure = None
                 try:
                     MementoStore._check_key(key)
                 except MementoStoreException as error:
-                    cls._fail("workflows.processors", config, type(error).__name__)
+                    failure = cls._failure("workflows.processors", config, type(error).__name__)
+                if failure is not None:
+                    raise failure
                 configuration.setdefault("memento_store", memento_store)
                 configuration.setdefault("memento_key", key)
                 if checkpoint_every is not None:

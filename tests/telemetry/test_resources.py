@@ -105,7 +105,7 @@ class ResourceTest(unittest.TestCase):
     def test_unknown_memory_limit_is_not_guessed(self) -> None:
         with (
             mock.patch.object(ResourceMemory, "read", return_value=None),
-            mock.patch("os.sysconf", side_effect=ValueError),
+            mock.patch("os.sysconf", side_effect=ValueError, create=True),
         ):
             self.assertEqual(ResourceMemory().limit(), (None, "unknown"))
 
