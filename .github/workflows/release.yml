@@ -68,10 +68,17 @@ jobs:
               if package != name or str(release) != version:
                   raise SystemExit(f"Unexpected distribution filename: {path.name}")
 
+          def check_contents(path, names):
+              for entry in names:
+                  if "/wattleflow/converters/" in f"/{entry}/":
+                      raise SystemExit(f"Lokalni pretvaraci u {path}: {entry}")
+
           with zipfile.ZipFile(wheel) as archive:
+              check_contents(wheel, archive.namelist())
               metadata, = [p for p in archive.namelist() if p.endswith(".dist-info/METADATA")]
               check_metadata(wheel, archive.read(metadata))
           with tarfile.open(sdist, "r:gz") as archive:
+              check_contents(sdist, archive.getnames())
               info, = [p for p in archive if p.isfile() and p.name.count("/") == 1 and p.name.endswith("/PKG-INFO")]
               check_metadata(sdist, archive.extractfile(info).read())
           print(f"Verified {name} {version} for {tag}")

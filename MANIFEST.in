@@ -49,7 +49,8 @@ recursive-include src/wattleflow/audit *.py
 recursive-include src/wattleflow/blackboards *.py
 recursive-include src/wattleflow/concrete *.py
 recursive-include src/wattleflow/connections *.py
-recursive-include src/wattleflow/converters *.py
+# Lokalni pretvaraci ostaju izvan javne distribucije.
+prune src/wattleflow/converters
 recursive-include src/wattleflow/constants *.py
 recursive-include src/wattleflow/decorators *.py
 recursive-include src/wattleflow/drivers *.py
