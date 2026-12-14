@@ -10,6 +10,7 @@ from __future__ import annotations
 
 __all__ = ["Singleton"]
 
+from typing import ClassVar
 import functools
 import inspect
 import threading
@@ -45,10 +46,10 @@ class Singleton(IWattleflow):
 
     __slots__ = ("_wf_initialized",)
 
-    _instances: dict = {}
+    _instances: ClassVar[dict] = {}
     _lock = threading.Lock()
     _init_lock = threading.RLock()
-    _init_calls: dict = {}
+    _init_calls: ClassVar[dict] = {}
     _initialising = threading.local()
 
     @property
@@ -107,7 +108,7 @@ class Singleton(IWattleflow):
         guarded._wf_singleton_wrapped = True
         cls.__init__ = guarded
 
-    def __new__(cls, *args, **kwargs):
+    def __new__(cls, *_args, **_kwargs):
         if inspect.isabstract(cls):
             return super().__new__(cls)
         if cls not in cls._instances:

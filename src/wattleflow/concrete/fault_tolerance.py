@@ -149,7 +149,8 @@ class EventEmitter(Wattleflow, IEventSource[IEvent]):
         if listener in self._listeners:
             self._listeners.remove(listener)
 
-    def emit_event(self, event: IEvent, **kwargs: Any) -> None:
+    def emit_event(self, event: IEvent, **_kwargs: Any) -> None:
+        """FaultEvent carries the payload. IEventListener receives the event alone."""
         for listener in tuple(self._listeners):
             try:
                 listener.on_event(event)

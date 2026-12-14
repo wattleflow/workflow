@@ -21,7 +21,7 @@ import logging
 from abc import ABC, abstractmethod
 from enum import Enum
 from contextlib import contextmanager
-from typing import Any, Generic, TypeVar
+from typing import Any, ClassVar, Generic, TypeVar
 from collections.abc import Generator
 from wattleflow.core import IObservable, IObserver
 from wattleflow.concrete.base import Wattleflow
@@ -166,7 +166,7 @@ class ConnectionObserverInterface(Wattleflow, IObservable, ABC):
 
 
 class GenericConnection(ConnectionObserverInterface, Generic[Connection], ABC):
-    ALLOWED = ["lazy_loading"]
+    ALLOWED: ClassVar[list[str]] = ["lazy_loading"]
 
     __slots__ = (
         "_connection_name",

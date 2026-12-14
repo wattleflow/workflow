@@ -12,7 +12,7 @@ from __future__ import annotations
 # v0.0.1.57: moved from blackwattle; it needs only the standard library.
 __all__ = ["SmallBlackboard"]
 
-from typing import Optional
+from typing import ClassVar, Optional
 from wattleflow.core import (
     IBlackboard,
     IPipeline,
@@ -41,7 +41,7 @@ from wattleflow.enums.event import Event
 
 class SmallBlackboard(GenericBlackboard[ITarget]):
     __slots__ = ("_fsm",)
-    ALLOWED = ["configuration", "defer_flush", "strategy_create"]
+    ALLOWED: ClassVar[list[str]] = ["configuration", "defer_flush", "strategy_create"]
 
     # region Private
 
@@ -128,7 +128,7 @@ class SmallBlackboard(GenericBlackboard[ITarget]):
             caller=self, processor=caller, blackboard=self, **kwargs
         )
 
-    def delete(self, identifier: str, **kwargs) -> None:
+    def delete(self, identifier: str, **_kwargs) -> None:
         self.debug(msg=Event.Delete, step=Event.Started, id=identifier)
         if isinstance(self._canvas, ITarget):
             self.clear()

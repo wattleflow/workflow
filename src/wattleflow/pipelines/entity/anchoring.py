@@ -14,6 +14,7 @@ from __future__ import annotations
 
 __all__ = ["PipelineEntityLink"]
 
+from typing import ClassVar
 from wattleflow.core import IProcessor, ITarget
 from wattleflow.concrete.exception import DriverException
 from wattleflow.concrete.pipeline import PipelineError
@@ -33,7 +34,7 @@ class PipelineEntityLink(GenericEntityPipeline):
     """`create` asks for `write`, otherwise `read`; `apply` takes over the
     returned content. Returns the number of identities, never their words."""
 
-    ALLOWED = ["kinds", "create", "apply", "namespace"]
+    ALLOWED: ClassVar[list[str]] = ["kinds", "create", "apply", "namespace"]
 
     def __init__(self, **kwargs) -> None:
         super().__init__(**kwargs)
@@ -41,7 +42,7 @@ class PipelineEntityLink(GenericEntityPipeline):
         if not isinstance(namespace, str) or not namespace.strip():
             raise PipelineError(caller=self, error="setting 'namespace' is required")
 
-    def transform(self, processor: IProcessor, facade: ITarget, **kwargs) -> int | None:
+    def transform(self, processor: IProcessor, facade: ITarget, **_kwargs) -> int | None:
         driver = self.driver_of(processor)
         source = self.source_of(facade)
         if source is None:

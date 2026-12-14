@@ -254,7 +254,8 @@ class Workflow(Wattleflow, IOriginator):
         for commit in commits:
             commit()
 
-    def _execute(self, **kwargs: Any) -> None:
+    def _execute(self, **_kwargs: Any) -> None:
+        """Run options are reserved for overrides. Processors start without arguments (UC02)."""
         processors = self.processors.all
         self.info(
             msg=Event.Execute,

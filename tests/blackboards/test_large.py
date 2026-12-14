@@ -132,15 +132,20 @@ class TestLargeBlackboard(unittest.TestCase):
         self.assertEqual(memento.get_state(), BlackboardState.DIRTY)
         self.assertIs(memento.canvas[document.identifier], document)
 
-    # restore_state assigns StateMachine.state, which has no setter: every valid restore raises
-    # AttributeError (finding 2026-10-05; Workflow.restore reaches it through restore_state).
-    @unittest.expectedFailure
     def test_state_is_restored(self):
         document = facade()
         restored = board()
         restored.restore_state(GenericMemento(canvas={document.identifier: document}, state=BlackboardState.IDLE))
         self.assertIs(restored.read(document.identifier), document)
         self.assertEqual(restored._fsm.state, BlackboardState.READY)
+
+    def test_restore_from_failed_state_and_rejection_of_missing_state(self):
+        large = board()
+        large.restore_state(GenericMemento(canvas={}, state=BlackboardState.FAILED))
+        self.assertEqual(large._fsm.state, BlackboardState.READY)
+        with self.assertRaises(BlackboardException):
+            large.restore_state(GenericMemento(canvas={}))
+        self.assertEqual(large._fsm.state, BlackboardState.READY)
 
     def test_the_memento_copies_the_canvas(self):
         large = board()

@@ -16,7 +16,7 @@ import re
 import unicodedata
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 # --------------------------------------------------------------------------- #
 # endregion Imports                                                           #
@@ -31,7 +31,7 @@ from typing import Any
 class Normaliser(str):
     """`str` subclass whose transformations return a new instance, so calls chain."""
 
-    RESERVED = {
+    RESERVED: ClassVar[set[str]] = {
         "con",
         "prn",
         "aux",
@@ -40,7 +40,7 @@ class Normaliser(str):
         *(f"lpt{i}" for i in range(1, 10)),
     }
 
-    MONTHS = {
+    MONTHS: ClassVar[dict[str, int]] = {
         "jan": 1,
         "january": 1,
         "feb": 2,
@@ -69,7 +69,7 @@ class Normaliser(str):
 
     TSEP = r"(?:\s+at\s+|[\sT,_-]+)"
 
-    PATTERNS: list[tuple[re.Pattern[str], str]] = [
+    PATTERNS: ClassVar[list[tuple[re.Pattern[str], str]]] = [
         (
             re.compile(
                 r"(?P<y>\d{4})-(?P<m>\d{1,2})-(?P<d>\d{1,2})"

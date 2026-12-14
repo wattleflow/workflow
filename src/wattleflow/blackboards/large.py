@@ -12,7 +12,7 @@ from __future__ import annotations
 # v0.0.1.57: moved from blackwattle; it needs only the standard library.
 __all__ = ["LargeBlackboard"]
 
-from typing import Dict, Optional
+from typing import ClassVar, Dict, Optional
 from wattleflow.core import (
     IBlackboard,
     IOriginator,
@@ -45,7 +45,7 @@ Documents = Dict[str, ITarget]
 
 class LargeBlackboard(GenericBlackboard[Documents], IOriginator):
     __slots__ = ("_fsm",)
-    ALLOWED = ["configuration", "defer_flush", "strategy_create"]
+    ALLOWED: ClassVar[list[str]] = ["configuration", "defer_flush", "strategy_create"]
 
     # region Private
 
@@ -321,15 +321,19 @@ class LargeBlackboard(GenericBlackboard[Documents], IOriginator):
 
         saved_state = memento.get_state()
 
+        if not isinstance(saved_state, BlackboardState):
+            raise BlackboardException(self, "Invalid saved blackboard state")
         if (saved_state, BlackboardAction.LOAD) not in TRANSITIONS:
             raise BlackboardException(
                 self,
                 f"Cannot restore: LOAD not allowed from saved state {saved_state.name}",
             )
 
-        self._fsm.state = saved_state
-        self._fsm.apply(BlackboardAction.LOAD)
-        self._canvas = dict(memento.canvas)
+        canvas = dict(memento.canvas)
+        restored = StateMachine(TRANSITIONS, saved_state, name=self._fsm.name)
+        restored.apply(BlackboardAction.LOAD)
+        self._fsm = restored
+        self._canvas = canvas
 
         self.debug(msg=Event.Restore, state=self._fsm.state.name, count=len(self._canvas))
 

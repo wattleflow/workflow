@@ -19,7 +19,7 @@ from logging import (
     StreamHandler,
 )
 from threading import RLock
-from typing import Any
+from typing import Any, ClassVar
 from wattleflow.audit.filters import ContextFilter
 from wattleflow.constants.audit import TARGET_ATTRIBUTE
 from wattleflow.core import ILogger, IObserver
@@ -42,8 +42,8 @@ class GenericAudit(ILogger, IObserver):
     __slots__ = ("_level", "_logger", "_handler")
 
     _lock = RLock()
-    _instances: set[type] = set()
-    _handlers: dict[str, Handler] = {}
+    _instances: ClassVar[set[type]] = set()
+    _handlers: ClassVar[dict[str, Handler]] = {}
     _observer: Any = None
 
     def __init__(self, **kwargs):
@@ -158,8 +158,8 @@ class GenericAudit(ILogger, IObserver):
 
     def _apply_level(self, level: int) -> None:
         self._logger.setLevel(level)
-        if self._handler is not None:
-            self._handler.setLevel(level)
+        for handler in self._logger.handlers:
+            handler.setLevel(level)
 
     def set_level(self, level: int | str) -> None:
         self._level = self._resolve_level(level)
@@ -192,7 +192,8 @@ class GenericAudit(ILogger, IObserver):
                 try:
                     observer(self, msg, step, kwargs)
                 except Exception:
-                    self._logger.exception("Audit observer failed.")
+                    severity = max(logging.ERROR, self._logger.getEffectiveLevel())
+                    self._logger.log(severity, "Audit observer failed.", exc_info=True)
 
         if not self._logger.isEnabledFor(level):
             return

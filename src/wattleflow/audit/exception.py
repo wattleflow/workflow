@@ -41,7 +41,7 @@ class AuditException(Exception):
     lineno: int = 0
     code_line: str | None = None
 
-    def __init__(self, caller: object, error: str, *args, **kwargs):
+    def __init__(self, caller: object, error: str, *_args, **kwargs):
         kwargs.pop("level", None)
         kwargs.pop("handler", None)
 

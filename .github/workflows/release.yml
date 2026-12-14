@@ -5,6 +5,9 @@ on:
     tags:
       - "v*"
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -12,28 +15,33 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0  # OBAVEZNO za setuptools_scm
+          persist-credentials: false
 
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: "3.12"
 
       - name: Install build tools
         run: |
           pip install --upgrade pip
-          pip install build twine
+          pip install build twine packaging
 
       - name: Build package
         run: python -m build
 
       - name: Verify version is clean
         run: |
-          VERSION=$(python -c "import importlib.metadata as m; print(m.version('wattleflow-workflow'))")
-          echo "Version: $VERSION"
-          if [[ "$VERSION" == *dev* ]] || [[ "$VERSION" == *post* ]]; then
-            echo "Non-clean version detected!"
-            exit 1
-          fi
+          python - <<'PY'
+          from pathlib import Path
+          from packaging.utils import parse_wheel_filename
+
+          wheel, = Path("dist").glob("*.whl")
+          name, version, _, _ = parse_wheel_filename(wheel.name)
+          print(f"{name} {version}")
+          if name != "wattleflow-workflow" or version.is_devrelease or version.is_postrelease:
+              raise SystemExit("Unexpected package or non-clean version")
+          PY
+          python -m twine check dist/*
 
       - name: Publish to PyPI
         run: twine upload dist/*

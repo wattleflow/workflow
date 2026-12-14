@@ -212,8 +212,8 @@ class ConnectionManager(Wattleflow, IObserver):
         self.debug(msg=Event.Operation, step=Event.Completing, action=action.name)
         return self._connections[name].operation(action, **kwargs)
 
-    def update(self, *args, **kwargs):
-        self.debug(msg=Event.Update, kwargs=kwargs, note="Not implemented yet.")
+    def update(self, event: Any, *_args: Any, **_kwargs: Any) -> None:
+        """Accept notifications without changing the registry (SyRS-MNG UC11)."""
 
 
 class DriverManager(Wattleflow, IObserver):
@@ -347,8 +347,8 @@ class DriverManager(Wattleflow, IObserver):
         )
         return result
 
-    def update(self, *args, **kwargs):
-        self.debug(msg=Event.Update, kwargs=kwargs, note="Not implemented yet.")
+    def update(self, event: Any, *_args: Any, **_kwargs: Any) -> None:
+        """Accept notifications without changing the registry (SyRS-MNG UC11)."""
 
 
 class ProcessorManager(Wattleflow, IObserver):
@@ -452,8 +452,8 @@ class ProcessorManager(Wattleflow, IObserver):
         self.debug(msg=Event.Operation, step=Event.Completing, kwargs=kwargs)
         return self._processors[name].operation(action, **kwargs)
 
-    def update(self, *args, **kwargs):
-        self.debug(msg=Event.Update, kwargs=kwargs, note="Not implemented yet.")
+    def update(self, event: Any, *_args: Any, **_kwargs: Any) -> None:
+        """Accept notifications without changing the registry (SyRS-MNG UC11)."""
 
 
 # --------------------------------------------------------------------------- #

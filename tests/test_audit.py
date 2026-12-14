@@ -124,7 +124,6 @@ class LevelTest(AuditCase):  # FR-AUD-02, FR-AUD-08
             audit.set_level("xyz")
         self.assertEqual(audit._logger.level, logging.ERROR)
 
-    @unittest.expectedFailure  # k.25: SyRS-AUD-audit section 8 item 7
     def test_a_threshold_reaches_every_handler_of_the_name(self):
         name = self.logger_name()
         first, h1 = self.make(name=name, level="ERROR")
@@ -132,6 +131,7 @@ class LevelTest(AuditCase):  # FR-AUD-02, FR-AUD-08
         second.set_level("DEBUG")
         first.debug("from A")
         self.assertIn("from A", h1.messages)
+        self.assertIn("from A", h2.messages)
 
     def test_levelname_is_the_effective_level(self):
         audit, _ = self.make(level="WARNING")
@@ -450,7 +450,6 @@ class ObserverTest(AuditCase):  # FR-AUD-13…16
             (failure.levelno, failure.exc_info[0]), (logging.ERROR, ZeroDivisionError)
         )
 
-    @unittest.expectedFailure  # k.54: SyRS-AUD-audit section 8 item 9
     def test_a_failing_observer_is_written_at_critical_threshold(self):
         GenericAudit.observe(lambda *a: 1 / 0)
         audit, sink = self.make(level="CRITICAL")

@@ -19,7 +19,7 @@ import hmac
 import os
 import random
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, ClassVar
 
 from wattleflow.core import IProduct
 from wattleflow.concrete.driver import DriverMetadata, GenericDriver
@@ -90,7 +90,7 @@ class Result(IProduct):
 class DriverIdentity(GenericDriver):
     """First phase: the driver holds every algorithm (StRS BR17)."""
 
-    ALLOWED = [
+    ALLOWED: ClassVar[list[str]] = [
         "alias_key_env",
         "columns",
         "connection_manager",

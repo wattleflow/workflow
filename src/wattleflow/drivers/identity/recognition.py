@@ -28,7 +28,7 @@ import unicodedata
 from collections import deque
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, ClassVar
 
 from wattleflow.core import IProduct, IStrategy, IWattleflow
 from wattleflow.concrete.base import Wattleflow
@@ -222,7 +222,7 @@ class CheckDigit:
 class DateForms:
     """Dates to ISO 8601. English month names, the only language of the first phase."""
 
-    MONTHS = {
+    MONTHS: ClassVar[dict[str, int]] = {
         m: i
         for i, names in enumerate(
             (

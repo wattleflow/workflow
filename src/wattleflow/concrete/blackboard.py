@@ -12,6 +12,7 @@ from __future__ import annotations
 
 __all__ = ["BlackboardAction", "BlackboardState", "GenericBlackboard", "TRANSITIONS"]
 
+from typing import ClassVar
 from abc import ABC, abstractmethod
 from enum import Enum
 from types import MappingProxyType
@@ -102,7 +103,7 @@ class GenericBlackboard(Wattleflow, IBlackboard, Generic[Item], ABC):
         "_strategy_create",
     )
 
-    ALLOWED = ["defer_flush"]
+    ALLOWED: ClassVar[list[str]] = ["defer_flush"]
 
     # region Private
     def __init__(

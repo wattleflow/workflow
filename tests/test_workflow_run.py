@@ -87,6 +87,13 @@ class StateErrorTest(unittest.TestCase):  # FR-WRK-11
 
 
 class SuccessfulRunTest(unittest.TestCase):
+    def test_run_options_are_not_forwarded_to_processor_start(self):
+        flow = build("a")
+        order = []
+        with stub_start(flow, order.append):
+            flow.run(extra_option=True)
+        self.assertEqual(order, ["a"])
+
     def test_processors_start_in_order_of_registration(self):  # FR-WRK-04 k.1
         flow = build("a", "b", "c")
         order = []

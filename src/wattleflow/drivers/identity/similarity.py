@@ -28,7 +28,7 @@ __all__ = [
 import math
 from collections import Counter
 from collections.abc import Iterable
-from typing import Any
+from typing import Any, ClassVar
 
 from wattleflow.core import IStrategy, IWattleflow
 from wattleflow.concrete.base import Wattleflow
@@ -231,7 +231,7 @@ class Soundex(Wattleflow, IStrategy):
     """American Soundex: first letter and three digits for similar sounds."""
 
     __slots__ = ()
-    CODES = {
+    CODES: ClassVar[dict[str, str]] = {
         **dict.fromkeys("bfpv", "1"),
         **dict.fromkeys("cgjkqsxz", "2"),
         **dict.fromkeys("dt", "3"),

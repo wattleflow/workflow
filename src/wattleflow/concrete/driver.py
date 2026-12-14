@@ -221,7 +221,7 @@ class GenericDriver(Wattleflow, IDriver, IObserver, ABC):
             self.debug(msg=Event.Close, step=Event.Failed, error=type(e).__name__)
             raise
 
-    def operation(self, action: Operation, **kwargs) -> bool:
+    def operation(self, action: Operation, **_kwargs) -> bool:
         """Entry point of a managed object (`DriverManager.operation`).
 
         `Connect` loads the resource and `Disconnect` unloads it; any other

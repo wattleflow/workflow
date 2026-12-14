@@ -81,7 +81,7 @@ logger = WorkflowFactoryLogger(level="ERROR", logger=getLogger("WorkflowFactory"
 class WorkflowFactory:
     __slots__ = ()
 
-    _registry: dict[str, type] = {}
+    _registry: ClassVar[dict[str, type]] = {}
 
     # ------------------------------------------------------------------ #
     # region Registration
@@ -320,7 +320,7 @@ class WorkflowFactory:
         }
     )
 
-    _RUNTIME_KEY_TO_ENV: dict[str, str] = {
+    _RUNTIME_KEY_TO_ENV: ClassVar[dict[str, str]] = {
         "tika_server_jar": "TIKA_SERVER_JAR",
         "tika_path": "TIKA_PATH",
         "tika_client_only": "TIKA_CLIENT_ONLY",

@@ -112,9 +112,18 @@ class CommonTest(unittest.TestCase):
         self.assertEqual((len(connections), len(drivers), len(processors)), (1, 1, 1))
 
     def test_the_observer_hook_accepts_an_event_and_does_nothing(self):
-        for manager in self.managers():
+        connections, drivers, processors = self.managers()
+        for manager, register, lookup, item in (
+            (connections, connections.register_connection, connections.get_connection, Conn("x")),
+            (drivers, drivers.register_driver, drivers.get_driver, Driver("x")),
+            (processors, processors.register_processor, processors.get_processor, Proc("x")),
+        ):
             with self.subTest(manager=type(manager).__name__):
-                manager.update(Event.Swap, name="x")
+                register(item)
+                self.assertIsNone(manager.update(Event.Swap, name="x", connection=Conn("x")))
+                self.assertIsNone(manager.update(event=Event.Failed, name="x"))
+                self.assertEqual(len(manager), 1)
+                self.assertIs(lookup("x"), item)
 
     def test_a_manager_whose_construction_failed_leaves_no_destructor_error(self):
         for cls in (ConnectionManager, DriverManager, ProcessorManager):

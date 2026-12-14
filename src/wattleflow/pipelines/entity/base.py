@@ -15,7 +15,7 @@ from __future__ import annotations
 __all__ = ["GenericEntityPipeline"]
 
 from abc import ABC
-from typing import Any
+from typing import Any, ClassVar
 
 from wattleflow.core import IProcessor, ITarget
 from wattleflow.concrete.pipeline import GenericPipeline, PipelineError
@@ -34,7 +34,7 @@ class GenericEntityPipeline(GenericPipeline, ABC):
     """Gives an aspect the driver and the source; it recognises nothing itself
     (StRS BR01, BR04)."""
 
-    ALLOWED = ["kinds"]
+    ALLOWED: ClassVar[list[str]] = ["kinds"]
 
     def driver_of(self, processor: IProcessor) -> DriverIdentity:
         driver = getattr(processor, "driver", None)

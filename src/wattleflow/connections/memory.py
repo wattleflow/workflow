@@ -16,7 +16,7 @@ __all__ = ["MemoryConnection", "MemoryStore"]
 from collections.abc import Generator
 from contextlib import contextmanager
 from copy import deepcopy
-from typing import Any
+from typing import Any, ClassVar
 
 from wattleflow.core import IAdaptee
 from wattleflow.concrete.base import Wattleflow
@@ -96,7 +96,7 @@ class MemoryConnection(GenericConnection[MemoryStore]):
     """Holds one `MemoryStore` for the life of the connection; every session
     yields the same store."""
 
-    ALLOWED = ["connection_name", "lazy_loading"]
+    ALLOWED: ClassVar[list[str]] = ["connection_name", "lazy_loading"]
 
     def create_connection(self) -> None:
         self.debug(msg=Event.Create, step=Event.Started, state=self.state.value)
