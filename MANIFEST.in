@@ -61,6 +61,11 @@ recursive-include src/wattleflow/pipelines *.py
 recursive-include src/wattleflow/schedulers *.py
 recursive-include src/wattleflow/telemetry *.py
 
+# Only the formatter defaults listed in pyproject.toml.
+include src/wattleflow/resources/helpers/formatters/pickle/default.json
+include src/wattleflow/resources/helpers/formatters/rss/default.json
+include src/wattleflow/resources/helpers/formatters/xml/default.json
+
 # --- Never ship the core (it ships via the separate `wattleflow` dependency) ---
 # Defensive: core/ is absent from a clean checkout but reappears as a dev symlink,
 # and must not be swept into this distribution when it does (mirrors the

@@ -28,6 +28,7 @@ documentation/
 src/wattleflow/core
 
 # Secrets never enter git (P-23, NFRQ-SCR-09): ignore by pattern, at any depth.
+*.sh
 .env
 .env.*
 !.env.example

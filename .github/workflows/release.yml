@@ -29,22 +29,57 @@ jobs:
       - name: Build package
         run: python -m build
 
-      - name: Verify version is clean
+      - name: Verify release tag and distributions
         run: |
           python - <<'PY'
+          import os
+          import tarfile
+          import tomllib
+          import zipfile
+          from email.parser import BytesHeaderParser
           from pathlib import Path
-          from packaging.utils import parse_wheel_filename
 
-          wheel, = Path("dist").glob("*.whl")
-          name, version, _, _ = parse_wheel_filename(wheel.name)
-          print(f"{name} {version}")
-          if name != "wattleflow-workflow" or version.is_devrelease or version.is_postrelease:
-              raise SystemExit("Unexpected package or non-clean version")
+          from packaging.utils import parse_sdist_filename, parse_wheel_filename
+          from packaging.version import Version
+
+          project = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))["project"]
+          name, version = project["name"], project["version"]
+          tag = os.environ["GITHUB_REF_NAME"]
+          if name != "wattleflow-workflow" or tag != f"v{version}":
+              raise SystemExit(f"Tag {tag!r} does not match the expected release of {name} {version}")
+          parsed = Version(version)
+          if parsed.is_devrelease or parsed.is_postrelease:
+              raise SystemExit(f"Non-clean version: {version}")
+
+          dist = Path("dist")
+          files = list(dist.iterdir())
+          if len(files) != 2 or any(p.is_symlink() or not p.is_file() or p.name.startswith(".") for p in files):
+              raise SystemExit("Expected exactly two distribution files in dist/")
+
+          def check_metadata(path, data):
+              headers = BytesHeaderParser().parsebytes(data)
+              if headers.get_all("Name") != [name] or headers.get_all("Version") != [version]:
+                  raise SystemExit(f"Unexpected package name or version in {path}")
+
+          wheel, = dist.glob("*.whl")
+          sdist, = dist.glob("*.tar.gz")
+          for path, parse in [(wheel, parse_wheel_filename), (sdist, parse_sdist_filename)]:
+              package, release, *_ = parse(path.name)
+              if package != name or str(release) != version:
+                  raise SystemExit(f"Unexpected distribution filename: {path.name}")
+
+          with zipfile.ZipFile(wheel) as archive:
+              metadata, = [p for p in archive.namelist() if p.endswith(".dist-info/METADATA")]
+              check_metadata(wheel, archive.read(metadata))
+          with tarfile.open(sdist, "r:gz") as archive:
+              info, = [p for p in archive if p.isfile() and p.name.count("/") == 1 and p.name.endswith("/PKG-INFO")]
+              check_metadata(sdist, archive.extractfile(info).read())
+          print(f"Verified {name} {version} for {tag}")
           PY
-          python -m twine check dist/*
+          python -m twine check --strict dist/*.whl dist/*.tar.gz
 
       - name: Publish to PyPI
-        run: twine upload dist/*
+        run: python -m twine upload dist/*.whl dist/*.tar.gz
         env:
           TWINE_USERNAME: __token__
           TWINE_PASSWORD: ${{ secrets.PYPI_API_TOKEN }}

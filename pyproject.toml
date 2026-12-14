@@ -53,8 +53,16 @@ include = [
     "wattleflow.managers*",
     "wattleflow.orchestrators*",
     "wattleflow.pipelines*",
+    "wattleflow.resources",
     "wattleflow.schedulers*",
     "wattleflow.telemetry*",
+]
+
+[tool.setuptools.package-data]
+"wattleflow.resources" = [
+    "helpers/formatters/pickle/default.json",
+    "helpers/formatters/rss/default.json",
+    "helpers/formatters/xml/default.json",
 ]
 
 [tool.ruff]
