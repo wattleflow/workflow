@@ -1,6 +1,6 @@
 [project]
 name = "wattleflow-workflow"
-version = "0.0.1.63"
+version = "0.0.1.64"
 description = "Wattleflow Workflow - Data engineering framework."
 readme = "README.md"
 license = "Apache-2.0"
@@ -43,6 +43,7 @@ include = [
     "wattleflow.audit*",
     "wattleflow.blackboards*",
     "wattleflow.concrete*",
+    "wattleflow.converters*",
     "wattleflow.connections*",
     "wattleflow.constants*",
     "wattleflow.decorators*",
